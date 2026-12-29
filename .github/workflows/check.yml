@@ -1,0 +1,30 @@
+name: Check and package
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --check src tests index.html
+      - run: npm test
+      - run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a-forest-in-a-flower
+          path: dist/index.html

@@ -70,7 +70,9 @@ export function habitat(pool: Pool) {
   const renderer = new T.WebGLRenderer({ antialias: true });
   document.body.prepend(renderer.domElement);
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  const forest = new T.TextureLoader().load("./forest.jpg");
+  const forest = new T.TextureLoader().load(
+    new URL("../assets/forest.jpg", import.meta.url).href,
+  );
   forest.mapping = T.EquirectangularReflectionMapping;
   forest.colorSpace = T.SRGBColorSpace;
   scene.background = forest;

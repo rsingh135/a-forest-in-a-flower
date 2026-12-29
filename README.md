@@ -1,6 +1,6 @@
 # A Forest in a Flower
 
-[Play on desktop](https://rsingh135.github.io/a-forest-in-a-flower/) · Built with Astra 6.3, TypeScript, Three.js and Vite.
+[Download the desktop browser build](https://github.com/rsingh135/a-forest-in-a-flower/releases/latest) · Built with Astra 6.3, TypeScript, Three.js and Vite.
 
 Start as a strawberry poison frog tadpole in a Costa Rican bromeliad. Swim to the mother at the surface, quiver, switch to her, and climb out. Explore the pool as a mosquito larva or hunt as a damselfly nymph. If the nymph catches you, control passes to the predator.
 
@@ -17,7 +17,7 @@ This first playable study covers one pool, three species and four playable forms
 
 ## Development
 
-Use Node 24+ and npm. Run `npm ci` and `npm run dev`. `npm test` runs the simulation tests. `npm run smoke` typechecks, builds, and exercises the opening through the field guide in locally installed Google Chrome with WebGL2. Set `CAPTURE_DIR` to an existing directory to capture frames. The deployment workflow publishes the tested static build on pushes to main.
+Use Node 24+ and npm. Run `npm ci` and `npm run dev`. `npm test` runs the simulation tests. `npm run smoke` typechecks, builds, and exercises the opening through the field guide in locally installed Google Chrome with WebGL2. Set `CAPTURE_DIR` to an existing directory to capture frames. CI packages the tested game as a single offline `dist/index.html`.
 
 ## References and credits
 

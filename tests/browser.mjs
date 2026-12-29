@@ -2,10 +2,17 @@ import { chromium } from "playwright-core";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { host: "127.0.0.1", port: 4173 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: process.env.CI
+    ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+    : [],
+});
 try {
   const page = await browser.newPage({
-    viewport: { width: 1280, height: 800 },
+    viewport: process.env.CI
+      ? { width: 800, height: 500 }
+      : { width: 1280, height: 800 },
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -22,7 +29,9 @@ try {
         quality: 94,
       });
   };
-  await page.goto(server.resolvedUrls.local[0], { waitUntil: "networkidle" });
+  await page.goto(process.env.GAME_URL || server.resolvedUrls.local[0], {
+    waitUntil: "networkidle",
+  });
   await capture("arrival");
   await page.click("#start");
   await page.click("#sound");
