@@ -11,16 +11,24 @@ Start as a strawberry poison frog tadpole in a Costa Rican bromeliad. Swim to th
 | Drag or Left / Right | Orbit the camera |
 | Scroll / R | Zoom / recenter behind the animal |
 | E | Switch to the nearest animal in range |
+| Q | From the nymph, take control of a surviving larva after discovering one |
+| F | From the frog's perch, descend to the rainforest; from the clearing, return to the nursery |
 | Space | Quiver, climb or descend, dive, or strike |
 | G | Pause and revisit discovered forms or rest until morning |
 
-This first playable study covers one pool, three species and four playable forms. One day lasts four minutes. Tadpole size changes with age; full metamorphosis and a persistent food web are not simulated. Discoveries last for the session. The models and soundscape are procedural, with optional browser speech synthesis and captions. Scale, encounters, time and the ability to change bodies are storytelling devices.
+Explore a bromeliad pool and a forest clearing as six species in seven playable forms. The pool has several larvae: a successful strike consumes one individual, not the entire population. The field guide remembers the species. New larvae appear over time.
+
+After climbing out as the frog, press F to explore the clearing. Follow the directional lead to the leafcutter ant, cut a fragment and take it to the nest. Fly as the orchid bee (Up/Down changes altitude), collect three scents, or move across the orb-weaver's web with WASD to intercept a fly. Use Space for each animal's action.
+
+One day lasts four minutes. Tadpole size changes with age; full metamorphosis and a persistent food web are not simulated. Discoveries last for the session. The models and soundscape are procedural, with optional browser speech synthesis and captions. Scale, encounters, time and the ability to change bodies are storytelling devices.
 
 ## Development
 
 Use Node 24+ and npm. Run `npm ci` and `npm run dev`. `npm test` runs the simulation tests. `npm run smoke` typechecks, builds, and exercises the opening through the field guide in locally installed Google Chrome with WebGL2. Set `CAPTURE_DIR` to an existing directory to capture frames. CI packages the tested game as a single offline `dist/index.html`.
 
 ## References and credits
+
+- [Forest Floor](https://polyhaven.com/a/forest_floor), eye-candy.xyz, Poly Haven, CC0. Recompressed color and normal maps.
 
 - [Stynoski & Noble: tadpole begging and maternal visits](https://kerwa.ucr.ac.cr/items/b0249df8-915b-4754-8247-3f02bc68352e)
 - [University of British Columbia: bromeliad invertebrates](https://blogs.ubc.ca/costaricapitillafieldguide/)

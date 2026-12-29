@@ -1,0 +1,465 @@
+import * as T from "three";
+import { oval } from "./life";
+import { frog } from "./amphibians";
+import { Pool, ground, leaves, nest, web, flowers, type Site } from "./pool";
+
+function branch(
+  parent: T.Object3D,
+  mat: T.Material,
+  r: number,
+  ...points: number[][]
+) {
+  const path = new T.CatmullRomCurve3(
+    points.map(([x, y, z]) => new T.Vector3(x, y, z)),
+  );
+  parent.add(
+    new T.Mesh(new T.TubeGeometry(path, points.length * 3, r, 6), mat),
+  );
+}
+function insect(id: "bee" | "ant" | "spider") {
+  const g = new T.Group(),
+    bee = id === "bee",
+    ant = id === "ant";
+  const color = bee ? 0x00896c : ant ? 0x862f11 : 0x251608;
+  const chitin = new T.MeshStandardMaterial({ color, roughness: 0.4 });
+  const abdomen = oval(g, color, 0, 0.03, 0.21, 0.145, 0.145, 0.216);
+  if (bee) abdomen.material.metalness = 0.63;
+  oval(g, color, 0, 0, -0.039, 0.132, 0.126, 0.147);
+  oval(g, color, 0, 0.01, -0.225, 0.127, 0.11, 0.112);
+  const wings = [];
+  for (const s of [-1, 1]) {
+    oval(g, 0x140c09, s * 0.091, 0.038, -0.269, 0.047, 0.065, 0.043);
+    if (ant || bee)
+      branch(
+        g,
+        chitin,
+        0.008,
+        [s * 0.05, 0.053, -0.276],
+        [s * 0.14, 0.15, -0.38],
+        [s * 0.19, 0.11, -0.48],
+      );
+    for (let j = 0; j < (ant || bee ? 3 : 4); j++) {
+      const z = (j - (ant || bee ? 1 : 1.5)) * 0.218;
+      branch(
+        g,
+        chitin,
+        0.014,
+        [0, 0, -0.05],
+        [s * 0.18, 0.088, z * 0.42],
+        [s * 0.267, 0.04, z * 0.75],
+        [s * (ant ? 0.32 : 0.42), -0.136, z],
+      );
+    }
+    if (bee) {
+      const wing = oval(
+        g,
+        0xd4faff,
+        s * 0.275,
+        0.127,
+        0.12,
+        0.128,
+        0.012,
+        0.302,
+      );
+      wing.rotation.y = s * 0.82;
+      wing.material.transparent = true;
+      wing.material.opacity = 0.53;
+      wings.push(wing);
+    }
+  }
+  if (!ant && !bee)
+    for (let j = 0; j < 4; j++)
+      oval(g, 0xfcb515, 0, 0.147, 0.09 + j * 0.065, 0.102, 0.031, 0.019);
+  return { g, wings };
+}
+function canopy(scene: T.Scene, leafMap: T.Texture) {
+  const bark = new T.MeshStandardMaterial({
+    color: 0x493120,
+    bumpMap: leafMap,
+    bumpScale: 0.15,
+  });
+  const vine = new T.MeshStandardMaterial({ color: 0x36481b });
+  const blade = new T.PlaneGeometry(1, 1, 6, 12);
+  const pos = blade.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) + 0.5,
+      u = pos.getX(i);
+    pos.setXYZ(
+      i,
+      u * Math.pow(Math.sin(Math.PI * t), 0.6),
+      t,
+      0.38 * t * t + 0.23 * u * u,
+    );
+  }
+  blade.computeVertexNormals();
+  const leaves = new T.InstancedMesh(
+    blade,
+    new T.MeshStandardMaterial({ map: leafMap, side: T.DoubleSide }),
+    4000,
+  );
+  const dummy = new T.Object3D();
+  let count = 0;
+  for (let i = 0; i < 135; i++) {
+    const a = i * 2.4,
+      r = 15 + Math.random() * 16,
+      x = Math.sin(a) * r,
+      z = Math.cos(a) * r;
+    if (i < 29) {
+      const trunk = new T.Mesh(new T.CylinderGeometry(1, 2, 46, 12), bark);
+      trunk.position.set(x, 16, z);
+      trunk.rotation.z = 0.08 * Math.sin(i);
+      scene.add(trunk);
+      branch(
+        scene,
+        vine,
+        0.084,
+        [x, 18, z],
+        [x * 0.78, 9, z * 0.79],
+        [x * 0.86, 0.1, z * 0.86],
+      );
+      for (let j = 0; j < 4; j++)
+        branch(
+          scene,
+          bark,
+          0.52,
+          [x, 4, z],
+          [x + Math.sin(j * 1.56) * 1.3, 1, z + Math.cos(j * 1.56) * 1.5],
+          [x + Math.sin(j * 1.56) * 4, -0.46, z + Math.cos(j * 1.56) * 5],
+        );
+    }
+    for (let j = 0; j < 12; j++) {
+      const h = 1 + Math.random() * 7;
+      dummy.position.set(x, -0.5, z);
+      dummy.rotation.set(0.26 + Math.random() * 0.94, j * 2.4, 0, "YXZ");
+      dummy.scale.set(h * 0.36, h, h);
+      dummy.updateMatrix();
+      leaves.setMatrixAt(count, dummy.matrix);
+      leaves.setColorAt(
+        count++,
+        new T.Color().setHSL(
+          0.22 + Math.random() * 0.1,
+          0.72,
+          0.22 + Math.random() * 0.54,
+        ),
+      );
+    }
+  }
+  for (let i = 0; i < 290; i++) {
+    const x = Math.sin(i * 2.4) * Math.sqrt(i) * 0.9,
+      z = Math.cos(i * 2.4) * Math.sqrt(i) * 0.9;
+    const h =
+      Math.abs(x) < 7 && z > -8
+        ? 0.12 + Math.random() * 0.36
+        : 0.4 + Math.random() * 1.55;
+    for (let j = 0; j < 7; j++) {
+      dummy.position.set(x, ground(x, z) - 0.04, z);
+      dummy.rotation.set(0.36 + Math.random() * 0.83, j * 2.4 + i, 0, "YXZ");
+      dummy.scale.set(h * 0.26, h, h);
+      dummy.updateMatrix();
+      leaves.setMatrixAt(count, dummy.matrix);
+      leaves.setColorAt(
+        count++,
+        new T.Color().setHSL(
+          0.23 + Math.random() * 0.09,
+          0.65,
+          0.28 + Math.random() * 0.38,
+        ),
+      );
+    }
+  }
+  leaves.count = count;
+  const viewDepth = { value: 0 };
+  leaves.material.onBeforeCompile = (shader) => {
+    shader.uniforms.viewDepth = viewDepth;
+    shader.fragmentShader =
+      "uniform float viewDepth;\n" +
+      shader.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",
+        `
+    #include <clipping_planes_fragment>
+    if(vViewPosition.z < viewDepth) discard;
+    `,
+      );
+  };
+  scene.add(leaves);
+  return viewDepth;
+}
+function orchid(parent: T.Scene, site: Site) {
+  const g = new T.Group();
+  g.position.set(site.x, ground(site.x, site.z), site.z);
+  parent.add(g);
+  branch(
+    g,
+    new T.MeshStandardMaterial({ color: 0x627831 }),
+    0.043,
+    [0, -0.15, 0],
+    [0.12, 1, -0.2],
+    [0, 2, 0],
+  );
+  for (let j = 0; j < 5; j++) {
+    const a = j * Math.PI * 0.4;
+    oval(
+      g,
+      0xec6396,
+      0.43 * Math.sin(a),
+      2 + 0.43 * Math.cos(a),
+      0,
+      0.337,
+      0.565,
+      0.124,
+    ).rotation.z = -a;
+    oval(
+      g,
+      0x446724,
+      0.46 * Math.sin(a),
+      0.18,
+      0.46 * Math.cos(a),
+      0.24,
+      0.105,
+      0.77,
+    ).rotation.y = a;
+  }
+  oval(g, 0xffb632, 0, 1.96, 0.16, 0.187, 0.197, 0.14);
+  oval(g, 0xffeced, 0, 1.75, 0.19, 0.28, 0.118, 0.26);
+}
+function silk(scene: T.Scene) {
+  const net = new T.Group();
+  net.position.set(web.x, ground(web.x, web.z) + 2, web.z);
+  scene.add(net);
+  const thread = new T.LineBasicMaterial({
+    color: 0xffffed,
+    transparent: true,
+    opacity: 0.65,
+  });
+  const points: T.Vector3[] = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12;
+    points.push(
+      new T.Vector3(),
+      new T.Vector3(2.13 * Math.sin(a), 2.13 * Math.cos(a), 0),
+    );
+  }
+  net.add(
+    new T.LineSegments(new T.BufferGeometry().setFromPoints(points), thread),
+  );
+  const spiral = Array.from(
+    { length: 360 },
+    (_, i) =>
+      new T.Vector3(
+        (Math.sin((i * Math.PI) / 12) * i) / 180,
+        (Math.cos((i * Math.PI) / 12) * i) / 180,
+        0,
+      ),
+  );
+  net.add(new T.Line(new T.BufferGeometry().setFromPoints(spiral), thread));
+  const fly = oval(net, 0x332419, 1.1, 0.65, 0, 0.079, 0.12, 0.055);
+  for (const s of [-1, 1]) {
+    const x = web.x + s * 2.18;
+    branch(
+      scene,
+      new T.MeshStandardMaterial({ color: 0x52301b }),
+      0.115,
+      [x, -0.6, -6],
+      [x, 2.2, -6],
+      [x + s * 0.22, 4.6, -6],
+    );
+  }
+  return { net, fly };
+}
+export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
+  const scene = new T.Scene();
+  scene.background = scene.environment = sky;
+  scene.fog = new T.FogExp2(0xacc698, 0.044);
+  const light = new T.DirectionalLight(0xffe8ae, 2.3);
+  light.castShadow = true;
+  Object.assign(light.shadow.camera, {
+    left: -17,
+    right: 17,
+    top: 17,
+    bottom: -17,
+  });
+  light.shadow.camera.updateProjectionMatrix();
+  light.shadow.mapSize.set(2048, 2048);
+  light.shadow.normalBias = 0.018;
+  light.position.set(-8, 12, 5);
+  scene.add(light, new T.HemisphereLight(0xffffde, 0x53683a, 1.55));
+  const loader = new T.TextureLoader();
+  const map = loader.load(
+    new URL("../assets/ground-diff.jpg", import.meta.url).href,
+  );
+  const normalMap = loader.load(
+    new URL("../assets/ground-nor_gl.jpg", import.meta.url).href,
+  );
+  map.colorSpace = T.SRGBColorSpace;
+  for (const tex of [map, normalMap]) {
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    tex.anisotropy = 4;
+  }
+  const plane = new T.PlaneGeometry(64, 64, 240, 240);
+  plane.rotateX(-Math.PI / 2);
+  const pos = plane.attributes.position;
+  for (let i = 0; i < pos.count; i++)
+    pos.setY(i, ground(pos.getX(i), pos.getZ(i)));
+  plane.computeVertexNormals();
+  const shadeColors = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      z = pos.getZ(i);
+    const v =
+      0.15 +
+      0.56 *
+        Math.max(
+          0,
+          Math.sin(x * 1.6 + Math.sin(z * 2)) +
+            Math.cos(z + x * 0.7) +
+            Math.sin(4 * x + 3 * z) * 0.65,
+        ) *
+        0.65;
+    shadeColors.push(v, v + 0.095, v * 0.78);
+  }
+  plane.setAttribute("color", new T.Float32BufferAttribute(shadeColors, 3));
+  scene.add(
+    new T.Mesh(
+      plane,
+      new T.MeshStandardMaterial({
+        map,
+        normalMap,
+        roughness: 0.83,
+        vertexColors: true,
+      }),
+    ),
+  );
+  const viewDepth = canopy(scene, leaf);
+  flowers.forEach((f) => orchid(scene, f));
+  const { net, fly } = silk(scene);
+  const { g: mother, animate } = frog(),
+    ant = insect("ant"),
+    bee = insect("bee"),
+    spider = insect("spider");
+  const actors = { frog: mother, ant: ant.g, bee: bee.g, spider: spider.g };
+  const fragment = oval(ant.g, 0x92c629, 0, 0.365, -0.31, 0.028, 0.36, 0.26);
+  fragment.rotation.z = 0.39;
+  for (const g of Object.values(actors)) scene.add(g);
+  for (let j = 0; j < 6; j++) {
+    const a = j * 1.047;
+    oval(
+      scene,
+      0x78a22e,
+      leaves.x + 0.23 * Math.sin(a),
+      ground(leaves.x, leaves.z) + 0.12,
+      leaves.z + 0.23 * Math.cos(a),
+      0.42,
+      0.08,
+      0.88,
+    ).rotation.y = a;
+  }
+  oval(
+    scene,
+    0x4a2616,
+    nest.x,
+    ground(nest.x, nest.z),
+    nest.z,
+    0.95,
+    0.32,
+    0.85,
+  );
+  oval(
+    scene,
+    0x100804,
+    nest.x,
+    ground(nest.x, nest.z) + 0.307,
+    nest.z,
+    0.32,
+    0.026,
+    0.33,
+  );
+  const workers = Array.from({ length: 10 }, () => {
+    const group = ant.g.clone();
+    group.scale.setScalar(0.62);
+    scene.add(group);
+    return group;
+  });
+  const dust = new T.BufferGeometry();
+  dust.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      Array.from({ length: 3000 }, () => Math.random() * 30 - 15),
+      3,
+    ),
+  );
+  const pollen = new T.Points(
+    dust,
+    new T.PointsMaterial({ size: 0.035, color: 0xffdf92 }),
+  );
+  scene.add(pollen);
+  scene.traverse((o) => {
+    if (o instanceof T.Mesh) {
+      o.castShadow = o.geometry !== plane && !o.material.transparent;
+      o.receiveShadow = true;
+    }
+  });
+  return (
+    renderer: T.WebGLRenderer,
+    camera: T.PerspectiveCamera,
+    a: number,
+    tilt: number,
+    zoom: number,
+  ) => {
+    const t = pool.time,
+      p = pool.self,
+      id = pool.active;
+    for (const key of ["frog", "ant", "bee", "spider"] as const) {
+      const g = actors[key],
+        b = pool.bodies[key];
+      g.position.set(b.x, b.y, b.z);
+      g.rotation.y = -b.yaw;
+    }
+    mother.visible = pool.away;
+    animate(t, pool.jump ? 1 : 0);
+    bee.g.position.y += 0.06 * Math.sin(t * 5);
+    bee.wings.forEach(
+      (w, i) => (w.rotation.z = (i ? 1 : -1) * Math.sin(62 * t) * 0.72),
+    );
+    spider.g.rotation.set(-Math.PI / 2, 0, 0);
+    net.rotation.z = pool.pulse * 0.018 * Math.sin(52 * t);
+    fly.position.y = 0.65 + Math.sin(48 * t) * 0.029;
+    fly.visible = pool.nextFly <= t;
+    fragment.visible = pool.carried;
+    pollen.rotation.y = t * 0.026;
+    workers.forEach((g, i) => {
+      const f = (t * 0.056 + i / workers.length) % 1;
+      const x = leaves.x + 10 * f,
+        z = 3 - f + 0.21 * Math.sin(f * 9);
+      g.position.set(x, ground(x, z) + 0.1, z);
+      g.rotation.y = -1.45;
+    });
+    const d = (id === "frog" ? 3.65 : id === "bee" ? 3.1 : 2.1) * zoom;
+    if (id === "spider") {
+      camera.position.set(web.x, net.position.y, web.z + 4.35 * zoom);
+      camera.lookAt(net.position);
+    } else {
+      const h = Math.max(0.1, 0.34 + tilt);
+      const x = p.x - Math.sin(a) * d * Math.cos(h),
+        z = p.z + Math.cos(a) * d * Math.cos(h);
+      camera.position.set(
+        x,
+        Math.max(ground(x, z) + 0.34, p.y + d * Math.sin(h)),
+        z,
+      );
+      camera.lookAt(p.x, p.y + 0.18, p.z);
+    }
+    if (id !== "frog" && mother.visible) {
+      const sight = new T.Line3(camera.position, new T.Vector3(p.x, p.y, p.z));
+      mother.visible =
+        sight
+          .closestPointToPoint(mother.position, true, new T.Vector3())
+          .distanceTo(mother.position) > 0.82;
+    }
+    viewDepth.value =
+      camera.position.distanceTo(new T.Vector3(p.x, p.y, p.z)) - 0.15;
+    renderer.shadowMap.enabled = true;
+    renderer.render(scene, camera);
+    renderer.shadowMap.enabled = false;
+  };
+}

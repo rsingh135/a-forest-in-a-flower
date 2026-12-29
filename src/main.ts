@@ -1,4 +1,4 @@
-import { Pool, animals, ids, type Id } from "./pool";
+import { Pool, animals, ids, aquatic, gap, type Id } from "./pool";
 import { habitat } from "./habitat";
 import { AudioGuide } from "./audio";
 
@@ -28,9 +28,29 @@ function enter(id: Id) {
   guide.close();
   if (fresh) speak(animals[id].fact);
   else el("caption").textContent = "";
-  audio.setAir(id === "frog" && pool.outside);
+  audio.setAir(pool.forest || (id === "frog" && pool.outside));
 }
+function travel() {
+  if (!pool.forest && !(pool.active === "frog" && pool.outside)) return;
+  pool.travel();
+  el("reveal").hidden = true;
+  keys.clear();
+  pitch = 0;
+  zoom = 1;
+  orbit = pool.self.yaw;
+  speak(
+    pool.forest
+      ? "At the foot of the tree, leafcutters carry fresh leaves home. Approach one to follow its trail."
+      : "Back at the nursery. Press Space to slip into the pool.",
+  );
+}
+el("travel").onclick = travel;
 function act() {
+  if (pool.forest) {
+    const note = pool.forestAction();
+    if (note) speak(note);
+    return;
+  }
   const { revealed, fed, caught } = pool;
   pool.act();
   if (pool.caught > caught)
@@ -65,7 +85,7 @@ function notebook() {
   keys.clear();
   pool.stop();
   el("count").textContent =
-    `${pool.seen.size} of 4 life stages observed · Day ${pool.day}`;
+    `${aquatic.filter((id) => pool.seen.has(id)).length} of 4 pool forms · ${pool.seen.size} of 7 total · Day ${pool.day}`;
   el("entries").replaceChildren();
   for (const id of ids) {
     const article = document.createElement("article");
@@ -120,6 +140,7 @@ window.onkeydown = (e) => {
   if (!started || e.repeat) return;
   if (e.code === "KeyG") return notebook();
   if (guide.open) return;
+  if (e.code === "KeyF") return travel();
   if (e.code.startsWith("Arrow")) e.preventDefault();
   if (e.code === "KeyR") {
     orbit = pool.self.yaw;
@@ -194,13 +215,42 @@ function frame(now: number) {
       el("day").textContent =
         `Day ${pool.day}  /  ${pool.time % 240 < 120 ? "Morning" : "Afternoon"}`;
       el("name").textContent = animals[id].name;
-      el("lead").textContent = goals[id];
+      el("travel").hidden = !(pool.forest || (id === "frog" && pool.outside));
+      el("travel").textContent = pool.forest
+        ? "F · Back to nursery"
+        : "F · Explore rainforest";
+      if (pool.forest) {
+        const [goal, target] = pool.lead;
+        const dir =
+          Math.atan2(target.x - pool.self.x, pool.self.z - target.z) - orbit;
+        const arrow = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
+          ((Math.round((dir * 4) / Math.PI) % 8) + 8) % 8
+        ];
+        el("lead").textContent =
+          id === "spider"
+            ? pool.nextFly > pool.time
+              ? "Fly caught · Wait for another vibration"
+              : "WASD · Climb toward the fly, then press Space"
+            : goal + "  " + (gap(pool.self, target) < 1.5 ? "· Here" : arrow);
+      } else
+        el("lead").textContent =
+          id === "frog" && pool.outside
+            ? "Press F to descend to the forest floor"
+            : goals[id as keyof typeof goals];
       el("swap").hidden = !pool.close;
       el("follow").hidden = !pool.canFollow;
       el("swap").textContent =
         `E  ·  Become ${animals[pool.nearest].name.toLowerCase()}`;
-      el("act").textContent =
-        `Space  ·  ${id === "frog" && pool.outside ? "Return to water" : animals[id].action}`;
+      const action = pool.forest
+        ? id === "frog"
+          ? "Hop"
+          : id === "ant" && pool.carried
+            ? "Deliver leaf"
+            : animals[id].action
+        : id === "frog" && pool.outside
+          ? "Return to water"
+          : animals[id].action;
+      el("act").textContent = "Space  ·  " + action;
     } else pool.time = now * 0.001;
     draw(dt, orbit, pitch, zoom);
   }

@@ -19,9 +19,40 @@ export const animals = {
     action: "Strike",
     fact: "A hinged lower lip shoots forward to seize prey. Some helicopter damselflies grow up in bromeliads.",
   },
+  ant: {
+    name: "Leafcutter ant",
+    action: "Cut a leaf",
+    fact: "Leafcutters feed a fungus deep in their nest with pieces of fresh leaves. The fungus feeds the colony.",
+  },
+  bee: {
+    name: "Orchid bee",
+    action: "Collect scent",
+    fact: "Male orchid bees collect fragrant compounds and store them in pockets on their hind legs.",
+  },
+  spider: {
+    name: "Orb-weaver",
+    action: "Feel the silk",
+    fact: "An orb-weaver senses struggling prey through vibrations in the radial threads of its web.",
+  },
 };
 export type Id = keyof typeof animals;
 export const ids = Object.keys(animals) as Id[];
+export const aquatic = ids.filter(
+  (id) => !["ant", "bee", "spider"].includes(id),
+);
+export const ground = (x: number, z: number) =>
+  0.42 * Math.sin(x * 0.39) * Math.cos(z * 0.46) +
+  0.21 * Math.sin(z * 0.81 + x * 0.23);
+export const leaves = { x: -4, z: 3 },
+  nest = { x: 6, z: 2 },
+  web = { x: 5, z: -6 };
+export const flowers = [
+  { x: -5, z: -2 },
+  { x: -9, z: -8 },
+  { x: 2, z: -10 },
+];
+export type Site = { x: number; z: number };
+export const gap = (a: Site, b: Site) => Math.hypot(a.x - b.x, a.z - b.z);
 function at(x: number, y: number, z: number, yaw = 0) {
   return { x, y, z, yaw };
 }
@@ -35,6 +66,9 @@ export class Pool {
     frog: at(0, -0.13, -1.8, Math.PI),
     larva: at(1.6, -0.43, 0.1),
     hunter: at(-1.65, -1.45, -0.35),
+    ant: at(0, ground(0, 5) + 0.14, 5),
+    bee: at(-5, ground(-5, -2) + 2, -2),
+    spider: at(5, ground(5, -6) + 2, -6),
   };
   active: Id = "tadpole";
   seen = new Set<Id>(["tadpole"]);
@@ -42,6 +76,89 @@ export class Pool {
   fed = false;
   revealed = false;
   outside = false;
+  away = false;
+  jump = 0;
+  carried = false;
+  deliveries = 0;
+  scents = new Set<number>();
+  flies = 0;
+  nextFly = 0;
+  pulse = 0;
+  inForest(id: Id) {
+    return id === "frog" ? this.away : !aquatic.includes(id);
+  }
+  get forest() {
+    return this.inForest(this.active);
+  }
+  travel() {
+    if (this.forest) {
+      this.switchTo("frog");
+      Object.assign(this.self, at(0, 1.2, -4, Math.PI));
+      this.away = false;
+    } else if (this.active === "frog" && this.outside) {
+      this.away = true;
+      Object.assign(this.self, at(0, ground(0, 9) + 0.35, 9));
+    }
+    this.stop();
+    this.jump = 0;
+  }
+  get lead(): [string, Site] {
+    if (this.active === "ant")
+      return this.carried
+        ? ["Carry the leaf to the nest", nest]
+        : ["Cut a piece from the green leaf", leaves];
+    if (this.active === "bee" && this.scents.size < flowers.length)
+      return [
+        "Collect orchid scent · " + this.scents.size + "/3",
+        flowers.find((_, i) => !this.scents.has(i))!,
+      ];
+    if (this.active === "spider")
+      return ["Follow the vibrating strand", { x: web.x + 1.1, z: web.z }];
+    for (const id of ["ant", "bee", "spider"] as const)
+      if (!this.seen.has(id))
+        return ["Find the " + animals[id].name.toLowerCase(), this.bodies[id]];
+    return ["Return to the ant trail", nest];
+  }
+  forestAction() {
+    const p = this.self;
+    if (this.active === "frog") {
+      if (!this.jump) this.jump = 0.72;
+      return "";
+    }
+    if (this.active === "ant") {
+      if (gap(p, this.carried ? nest : leaves) > 1.6)
+        return (
+          "Move closer to the " + (this.carried ? "nest." : "fallen leaf.")
+        );
+      this.carried = !this.carried;
+      if (this.carried)
+        return "The fragment is almost as big as you. Carry it to the nest.";
+      this.deliveries++;
+      return "Leaf delivered. The colony uses it to grow fungus.";
+    }
+    if (this.active === "bee") {
+      const i = flowers.findIndex(
+        (f) => gap(f, p) < 2 && Math.abs(p.y - ground(f.x, f.z) - 2) < 1.6,
+      );
+      if (i < 0) return "Fly close to the flower at petal height.";
+      if (this.scents.has(i)) return "You already have this scent.";
+      this.scents.add(i);
+      return this.scents.size === 3
+        ? "Three orchids, three scents. Your perfume is complete."
+        : "Scent collected. The next orchid smells different.";
+    }
+    if (this.nextFly > this.time)
+      return "The web is still. Wait for another visitor.";
+    this.pulse = 1.5;
+    if (
+      Math.hypot(p.x - web.x - 1.1, p.y - ground(web.x, web.z) - 2.65) < 0.65
+    ) {
+      this.flies++;
+      this.nextFly = this.time + 12;
+      return "Fly caught. The radial threads carried its movements to your feet.";
+    }
+    return "A fly is struggling on the upper right. Move along the silk.";
+  }
   caught = 0;
   larvae = [
     this.bodies.larva,
@@ -73,6 +190,7 @@ export class Pool {
     );
   }
   range(id: Id) {
+    if (this.inForest(id) !== this.forest) return Infinity;
     if (id === "larva")
       return this.larvae.length ? distance(this.self, this.target) : Infinity;
     return distance(this.self, this.bodies[id]);
@@ -100,10 +218,11 @@ export class Pool {
       .sort((a, b) => this.range(a) - this.range(b))[0];
   }
   get close() {
-    return this.range(this.nearest) < 2.1;
+    return this.range(this.nearest) < (this.forest ? 3 : 2.1);
   }
   switchTo(id: Id) {
-    if (!this.seen.has(id) && this.range(id) >= 2.1) return false;
+    if (!this.seen.has(id) && this.range(id) >= (this.forest ? 3 : 2.1))
+      return false;
     if (id === "larva") {
       if (!this.larvae.length) return false;
       this.bodies.larva = this.target;
@@ -156,6 +275,8 @@ export class Pool {
     camera = 0,
   ) {
     this.time += dt;
+    this.jump = Math.max(0, this.jump - dt);
+    this.pulse = Math.max(0, this.pulse - dt);
     this.quiver = Math.max(0, this.quiver - dt);
     this.dive = Math.max(0, this.dive - dt);
     this.strike = Math.max(0, this.strike - dt);
@@ -169,13 +290,25 @@ export class Pool {
     }
     const { hunter, larva, frog } = this.bodies;
     const p = this.self;
-    const perch = p === frog && this.outside;
+    const perch = p === frog && this.outside && !this.away;
     const v = this.velocity;
+    if (this.active === "spider") camera = 0;
     const sin = Math.sin(camera),
       cos = Math.cos(camera);
     const speed =
-      (perch ? 0.85 : p === hunter ? 1.65 : 2.25) /
-      Math.max(1, Math.hypot(right, forward));
+      (this.forest
+        ? this.active === "bee"
+          ? 5
+          : this.active === "spider"
+            ? 1.55
+            : this.jump
+              ? 6
+              : 3
+        : perch
+          ? 0.85
+          : p === hunter
+            ? 1.65
+            : 2.25) / Math.max(1, Math.hypot(right, forward));
     const x = (right * cos + forward * sin) * speed,
       z = (right * sin - forward * cos) * speed;
     const ease = 1 - Math.exp(-dt * 17);
@@ -189,6 +322,28 @@ export class Pool {
     }
     p.x += v.x * dt;
     p.z += v.z * dt;
+    if (this.forest) {
+      p.x = Math.max(-13, Math.min(13, p.x));
+      p.z = Math.max(-13, Math.min(13, p.z));
+      const floor = ground(p.x, p.z);
+      if (this.active === "spider") {
+        p.z = web.z;
+        p.x = Math.max(web.x - 1.58, Math.min(web.x + 1.58, p.x));
+        const base = ground(web.x, web.z);
+        p.y = Math.max(
+          base + 0.55,
+          Math.min(base + 3.5, p.y + (forward + vertical) * dt * 1.55),
+        );
+      } else if (this.active === "bee")
+        p.y = Math.max(floor + 0.35, Math.min(10, p.y + v.y * dt * 1.9));
+      else
+        p.y =
+          floor +
+          (p === frog
+            ? 0.35 + Math.sin((Math.PI * this.jump) / 0.72) * 1.7
+            : 0.14);
+      return;
+    }
     p.y = Math.max(-2.6, Math.min(p === frog ? 2 : -0.38, p.y + v.y * dt));
     if (perch) {
       const pull = 1 - Math.exp(-dt * 5);
@@ -202,7 +357,8 @@ export class Pool {
       p.x /= scale;
       p.z /= scale;
     }
-    frog.y += ((this.outside ? 1.2 : -0.13) - frog.y) * Math.min(1, dt * 3);
+    if (!this.away)
+      frog.y += ((this.outside ? 1.2 : -0.13) - frog.y) * Math.min(1, dt * 3);
     for (const l of this.larvae)
       l.y +=
         ((l === larva && this.dive > 0 ? -2.35 : -0.42) - l.y) *

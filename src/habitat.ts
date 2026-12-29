@@ -1,6 +1,7 @@
 import * as T from "three";
 import { creature, oval } from "./life";
-import { Pool, ids } from "./pool";
+import { Pool, aquatic as ids } from "./pool";
+import { rainforest } from "./forest";
 function foliage() {
   const c = document.createElement("canvas");
   c.width = 512;
@@ -224,6 +225,7 @@ export function habitat(pool: Pool) {
     tilt = 0,
     scale = 1;
   const focus = new T.Vector3(0, -1.35, 1.4);
+  let woods: ReturnType<typeof rainforest> | undefined;
   return (dt: number, orbit: number, pitch: number, zoom: number) => {
     const t = pool.time,
       p = pool.self;
@@ -238,6 +240,11 @@ export function habitat(pool: Pool) {
     tilt = T.MathUtils.damp(tilt, pitch, 20, dt);
     scale = T.MathUtils.damp(scale, zoom, 16, dt);
     const a = angle;
+    if (pool.forest) {
+      woods ??= rainforest(pool, forest, foliage());
+      woods(renderer, camera, a, tilt, scale);
+      return;
+    }
     const frog = pool.active === "frog";
     const b = (frog ? 2.55 : 1.82) * scale * Math.cos(tilt) + rise * 12;
     focus.lerp(
@@ -274,6 +281,7 @@ export function habitat(pool: Pool) {
     models.forEach(({ g, tail }, i) => {
       const id = ids[i],
         body = pool.bodies[id];
+      g.visible = id !== "frog" || !pool.away;
       g.position.set(body.x, body.y + 0.024 * Math.sin(t * 3 + i), body.z);
       g.rotation.y = -body.yaw;
       const model = models[i];
