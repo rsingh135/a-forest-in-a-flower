@@ -1,0 +1,201 @@
+import * as T from "three";
+import { creature, oval } from "./life";
+import { Pool, ids } from "./pool";
+function foliage() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 1024;
+  const ctx = c.getContext("2d")!;
+  const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  ["#435c13", "#a7bb37", "#627c16", "#bdd450", "#334a18"].forEach((color, i) =>
+    grad.addColorStop(i / 4, color),
+  );
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 1024);
+  for (let i = 0; i < 600; i++) {
+    ctx.fillStyle = `rgba(27,48,3,${Math.random() * 0.27})`;
+    ctx.fillRect(Math.random() * 512, 0, Math.random() * 3, 1024);
+  }
+  for (let i = 0; i < 8000; i++) {
+    ctx.fillStyle = `rgba(231,239,129,${Math.random() * 0.3})`;
+    ctx.fillRect(
+      Math.random() * 512,
+      Math.random() * 1024,
+      2,
+      Math.random() * 8,
+    );
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+function rosette(scene: T.Scene) {
+  const map = foliage();
+  for (let i = 0; i < 41; i++) {
+    const inner = i < 12;
+    const geo = new T.PlaneGeometry(1, 1, 14, 32),
+      pos = geo.attributes.position;
+    const length = inner ? 5 + Math.random() * 2 : 10 + Math.random() * 8;
+    for (let j = 0; j < pos.count; j++) {
+      const u = pos.getX(j) * 2,
+        v = pos.getY(j) + 0.5;
+      const width = (inner ? 1.46 : 2.6) * Math.pow(1 - v ** 4, 0.55);
+      const radius = inner ? 3.27 + v ** 4 * 4 : 2 + length * v;
+      const h = inner
+        ? -4 + length * v + Math.sin(v * 3) * 1.4
+        : -3 + Math.sin(v * 2.7) * length * 0.55 - 3 * v * v;
+      pos.setXYZ(j, u * width, h + u * u * 0.36, radius - u * u * 0.21);
+    }
+    geo.computeVertexNormals();
+    const leaf = new T.Mesh(
+      geo,
+      new T.MeshStandardMaterial({
+        map,
+        side: T.DoubleSide,
+        roughness: 0.46,
+        color: new T.Color().setHSL(
+          0.19 + Math.random() * 0.11,
+          0.56,
+          0.45 + Math.random() * 0.35,
+        ),
+      }),
+    );
+    leaf.rotation.y = inner ? (i * Math.PI) / 6 : i * 2.4;
+    scene.add(leaf);
+  }
+}
+export function habitat(pool: Pool) {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(60, 1, 0.035, 100);
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  document.body.prepend(renderer.domElement);
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  const forest = new T.TextureLoader().load("./forest.jpg");
+  forest.mapping = T.EquirectangularReflectionMapping;
+  forest.colorSpace = T.SRGBColorSpace;
+  scene.background = forest;
+  scene.environment = forest;
+  scene.environmentIntensity = 0.48;
+  const fog = new T.FogExp2(0x12504a, 0.21);
+  const sun = new T.DirectionalLight(0xffedbb, 3.4);
+  sun.position.set(4, 9, -4);
+  scene.add(sun, new T.HemisphereLight(0xfffacf, 0x1f4239, 1.15));
+  rosette(scene);
+  oval(scene, 0x422910, 0, -3.6, 0, 5, 0.57, 5);
+  for (let i = 0; i < 75; i++) {
+    const a = i * 2.4,
+      r = Math.random() * 3.3;
+    oval(
+      scene,
+      i % 2 ? 0x82622b : 0x524322,
+      Math.sin(a) * r,
+      -3.04,
+      Math.cos(a) * r,
+      0.12,
+      0.08,
+      0.43,
+    ).rotation.y = a;
+  }
+  const surface = new T.Mesh(
+    new T.CircleGeometry(3.45, 80, 0),
+    new T.MeshPhysicalMaterial({
+      side: T.DoubleSide,
+      color: 0x89e9cc,
+      transparent: true,
+      opacity: 0.39,
+      roughness: 0.14,
+      metalness: 0.4,
+      depthWrite: false,
+    }),
+  );
+  surface.rotation.x = -Math.PI / 2;
+  scene.add(surface);
+  const ripple = new T.Mesh(
+    new T.RingGeometry(0.98, 1, 96),
+    new T.MeshBasicMaterial({
+      color: 0xeeffed,
+      transparent: true,
+      side: T.DoubleSide,
+    }),
+  );
+  ripple.rotation.x = -Math.PI / 2;
+  ripple.position.set(0.6, 0.005, -0.6);
+  scene.add(ripple);
+  const dust = new T.BufferGeometry();
+  dust.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      Array.from({ length: 4500 }, () => Math.random() * 8 - 4),
+      3,
+    ),
+  );
+  const particles = new T.Points(
+    dust,
+    new T.PointsMaterial({
+      color: 0xfff7b2,
+      size: 0.018,
+      opacity: 0.56,
+      transparent: true,
+    }),
+  );
+  scene.add(particles);
+  const models = ids.map(creature);
+  for (const m of models) scene.add(m.g);
+  const egg = oval(scene, 0xffdb90, 0, -0.55, -1.45, 0.12, 0.12, 0.12);
+  const resize = () => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  };
+  resize();
+  window.addEventListener("resize", resize);
+  let rise = 0;
+  return (dt: number, orbit: number) => {
+    const t = pool.time,
+      p = pool.self;
+    const out = pool.active === "frog" && pool.outside;
+    rise = T.MathUtils.damp(rise, out ? 1 : 0, 2, dt);
+    const a = p.yaw + orbit,
+      b = (pool.active === "frog" ? 2.65 : 1.72) + rise * 9;
+    camera.position.set(
+      p.x - b * Math.sin(a),
+      p.y + 0.47 + rise * 8,
+      p.z + b * Math.cos(a),
+    );
+    const limit = 2.95 + rise * 16;
+    const factor = Math.max(
+      1,
+      Math.hypot(camera.position.x, camera.position.z) / limit,
+    );
+    camera.position.x /= factor;
+    camera.position.z /= factor;
+    if (!out && rise < 0.05)
+      camera.position.y = Math.min(-0.12, camera.position.y);
+    camera.lookAt(
+      p.x + 0.54 * Math.sin(a),
+      p.y + 0.07 + rise * 0.85,
+      p.z - 0.54 * Math.cos(a),
+    );
+    const submerged = camera.position.y < 0;
+    scene.fog = submerged ? fog : null;
+    particles.visible = submerged;
+    particles.rotation.y = t * 0.045;
+    scene.backgroundIntensity = submerged ? 0.6 : 1.25;
+    sun.intensity = 2.4 + 1.6 * Math.cos((t * Math.PI) / 120);
+    egg.visible = pool.fed;
+    ripple.scale.setScalar(0.03 + (t % 2));
+    ripple.material.opacity = (2 - (t % 2)) * 0.25;
+    surface.position.y = 0.018 * Math.sin(t * 4);
+    models.forEach(({ g, tail }, i) => {
+      const id = ids[i],
+        body = pool.bodies[id];
+      g.position.set(body.x, body.y + 0.024 * Math.sin(t * 3 + i), body.z);
+      g.rotation.y = -body.yaw;
+      tail.rotation.y = Math.sin(t * 9 + i) * 0.26;
+      if (id === "larva") tail.rotation.z = 0.25 * Math.sin(t * 6);
+      if (id === "hunter") g.translateZ(-pool.strike);
+    });
+    renderer.render(scene, camera);
+  };
+}
