@@ -43,6 +43,40 @@ export class Pool {
   revealed = false;
   outside = false;
   caught = 0;
+  larvae = [
+    this.bodies.larva,
+    at(-1.85, -0.42, 1.56, 1.2),
+    at(0.68, -0.42, -2.27, -1),
+  ];
+  meal?: Body;
+  hatchAt = Infinity;
+  escape = 0;
+  get target() {
+    return this.larvae.reduce(
+      (best, next) =>
+        distance(this.self, next) < distance(this.self, best) ? next : best,
+      this.larvae[0],
+    );
+  }
+  get canStrike() {
+    return (
+      this.active === "hunter" &&
+      this.larvae.length > 0 &&
+      distance(this.self, this.target) < 1.35
+    );
+  }
+  get canFollow() {
+    return (
+      this.active === "hunter" &&
+      this.larvae.length > 0 &&
+      (this.seen.has("larva") || distance(this.self, this.target) < 2.1)
+    );
+  }
+  range(id: Id) {
+    if (id === "larva")
+      return this.larvae.length ? distance(this.self, this.target) : Infinity;
+    return distance(this.self, this.bodies[id]);
+  }
   dive = 0;
   strike = 0;
   quiver = 0;
@@ -60,29 +94,38 @@ export class Pool {
     return this.bodies[this.active];
   }
   get nearest() {
+    if (this.active === "hunter" && this.range("larva") < 2.1) return "larva";
     return ids
       .filter((k) => k !== this.active)
-      .sort(
-        (a, b) =>
-          distance(this.self, this.bodies[a]) -
-          distance(this.self, this.bodies[b]),
-      )[0];
+      .sort((a, b) => this.range(a) - this.range(b))[0];
   }
   get close() {
-    return distance(this.self, this.bodies[this.nearest]) < 2.1;
+    return this.range(this.nearest) < 2.1;
   }
   switchTo(id: Id) {
-    if (!this.seen.has(id) && distance(this.self, this.bodies[id]) >= 2.1)
-      return false;
+    if (!this.seen.has(id) && this.range(id) >= 2.1) return false;
+    if (id === "larva") {
+      if (!this.larvae.length) return false;
+      this.bodies.larva = this.target;
+      this.escape = 2.5;
+    }
     this.stop();
     this.active = id;
     this.seen.add(id);
     return true;
   }
   eat() {
+    const prey = this.active === "larva" ? this.self : this.target;
+    if (!prey) return;
+    this.meal = prey;
+    this.strike = 0.46;
+    this.seen.add("larva");
+    this.larvae = this.larvae.filter((l) => l !== prey);
+    this.hatchAt = Math.min(this.hatchAt, this.time + 18);
     this.caught++;
     if (this.active === "larva") this.switchTo("hunter");
-    this.bodies.larva = at(this.bodies.hunter.x > 0 ? -2 : 2, -0.42, 1);
+    this.bodies.larva = this.target ?? at(0, -0.42, 0);
+    this.self.yaw = Math.atan2(prey.x - this.self.x, this.self.z - prey.z);
     this.dive = 0;
   }
   act() {
@@ -100,8 +143,9 @@ export class Pool {
         this.dive = 2;
         break;
       case "hunter":
-        this.strike = 0.4;
-        if (distance(this.self, this.bodies.larva) < 1.35) this.eat();
+        if (this.strike > 0) return;
+        if (this.canStrike) this.eat();
+        else this.strike = 0.3;
     }
   }
   tick(
@@ -115,6 +159,14 @@ export class Pool {
     this.quiver = Math.max(0, this.quiver - dt);
     this.dive = Math.max(0, this.dive - dt);
     this.strike = Math.max(0, this.strike - dt);
+    if (!this.strike) this.meal = undefined;
+    this.escape = Math.max(0, this.escape - dt);
+    if (this.time >= this.hatchAt) {
+      const a = this.time * 2.4;
+      this.larvae.push(at(2.52 * Math.sin(a), -0.42, 2.52 * Math.cos(a), a));
+      this.hatchAt = this.larvae.length < 3 ? this.time + 18 : Infinity;
+      if (this.active !== "larva") this.bodies.larva = this.target;
+    }
     const { hunter, larva, frog } = this.bodies;
     const p = this.self;
     const perch = p === frog && this.outside;
@@ -151,9 +203,11 @@ export class Pool {
       p.z /= scale;
     }
     frog.y += ((this.outside ? 1.2 : -0.13) - frog.y) * Math.min(1, dt * 3);
-    larva.y +=
-      ((this.dive > 0 ? -2.35 : -0.42) - larva.y) * Math.min(1, dt * 3);
-    if (this.active === "larva") {
+    for (const l of this.larvae)
+      l.y +=
+        ((l === larva && this.dive > 0 ? -2.35 : -0.42) - l.y) *
+        Math.min(1, dt * 3);
+    if (this.active === "larva" && !this.escape) {
       const d = distance(hunter, larva);
       if (d < 0.82) {
         this.eat();

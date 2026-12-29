@@ -200,6 +200,13 @@ export function habitat(pool: Pool) {
   );
   scene.add(particles);
   const models = ids.map(creature);
+  const swimmers = [
+    models[ids.indexOf("larva")],
+    creature("larva"),
+    creature("larva"),
+    creature("larva"),
+  ];
+  for (const m of swimmers.slice(1)) scene.add(m.g);
   for (const m of models) scene.add(m.g);
   const egg = oval(scene, 0xffdb90, 0, -0.55, -1.45, 0.12, 0.12, 0.12);
   const resize = () => {
@@ -280,8 +287,37 @@ export function habitat(pool: Pool) {
         if (pool.quiver > 0) g.rotation.y += 0.16 * Math.sin(t * 58);
       }
       tail.rotation.y = Math.sin(t * 9 + i) * 0.26;
-      if (id === "larva") tail.rotation.z = 0.25 * Math.sin(t * 6);
-      if (id === "hunter") g.translateZ(-pool.strike);
+      if (id === "hunter")
+        g.translateZ(-0.42 * Math.sin((Math.PI * pool.strike) / 0.46));
+    });
+    swimmers.forEach(({ g, tail }, i) => {
+      const l = i === 3 ? pool.meal : pool.larvae[i];
+      g.visible = !!l;
+      if (!l) return;
+      const phase = i * 2 + t * 4;
+      const wriggle =
+        l === p &&
+        (pool.dive > 0 || Math.hypot(pool.velocity.x, pool.velocity.z) > 0.2);
+      g.position.set(l.x, l.y, l.z);
+      g.rotation.set(0, -l.yaw, 0);
+      tail.rotation.set(
+        0.07 * Math.sin(phase),
+        0,
+        (wriggle ? 0.93 : 0.13) * Math.sin(phase * (wriggle ? 4 : 1)),
+      );
+      if (l === pool.meal) {
+        const h = pool.bodies.hunter,
+          progress = 1 - pool.strike / 0.46;
+        g.position.lerp(
+          new T.Vector3(
+            h.x + 0.4 * Math.sin(h.yaw),
+            h.y,
+            h.z - 0.4 * Math.cos(h.yaw),
+          ),
+          progress,
+        );
+        g.scale.setScalar(1 - progress);
+      }
     });
     renderer.render(scene, camera);
   };

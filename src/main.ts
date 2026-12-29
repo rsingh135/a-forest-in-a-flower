@@ -31,8 +31,14 @@ function enter(id: Id) {
   audio.setAir(id === "frog" && pool.outside);
 }
 function act() {
-  const { revealed, fed } = pool;
+  const { revealed, fed, caught } = pool;
   pool.act();
+  if (pool.caught > caught)
+    speak(
+      pool.larvae.length
+        ? "Caught and eaten. Follow another larva with Q."
+        : "The pool is quiet. Watch for a new hatchling.",
+    );
   if (pool.active === "frog") {
     keys.clear();
     orbit = Math.PI;
@@ -66,6 +72,10 @@ function notebook() {
     if (pool.seen.has(id)) {
       const btn = document.createElement("button");
       btn.textContent = id === pool.active ? "Current" : "Return";
+      if (id === "larva" && !pool.larvae.length) {
+        btn.disabled = true;
+        btn.textContent = "Awaiting hatch";
+      }
       btn.onclick = () => enter(id);
       const title = document.createElement("b");
       title.textContent = animals[id].name;
@@ -105,6 +115,7 @@ el("swap").onclick = () => {
   if (pool.close) enter(pool.nearest);
 };
 el("act").onclick = act;
+el("follow").onclick = () => enter("larva");
 window.onkeydown = (e) => {
   if (!started || e.repeat) return;
   if (e.code === "KeyG") return notebook();
@@ -120,6 +131,7 @@ window.onkeydown = (e) => {
     act();
   }
   if (e.code === "KeyE" && pool.close) enter(pool.nearest);
+  if (e.code === "KeyQ" && pool.canFollow) enter("larva");
   keys.add(e.code);
 };
 window.onkeyup = (e) => keys.delete(e.code);
@@ -173,13 +185,18 @@ function frame(now: number) {
           ? "Look down into your nursery"
           : "Climb into the sunlight",
         larva: "Dive away from the damselfly",
-        hunter: "Get within striking distance of the larva",
+        hunter: !pool.larvae.length
+          ? "Watch for a new hatchling"
+          : pool.canStrike
+            ? "Strike with Space or switch with E"
+            : "Rise toward a larva at the surface",
       };
       el("day").textContent =
         `Day ${pool.day}  /  ${pool.time % 240 < 120 ? "Morning" : "Afternoon"}`;
       el("name").textContent = animals[id].name;
       el("lead").textContent = goals[id];
       el("swap").hidden = !pool.close;
+      el("follow").hidden = !pool.canFollow;
       el("swap").textContent =
         `E  ·  Become ${animals[pool.nearest].name.toLowerCase()}`;
       el("act").textContent =
