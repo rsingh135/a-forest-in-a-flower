@@ -1,0 +1,30 @@
+{
+  "name": "a-forest-in-a-flower",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build --base=./",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rsingh135/a-forest-in-a-flower.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/rsingh135/a-forest-in-a-flower/issues"
+  },
+  "homepage": "https://github.com/rsingh135/a-forest-in-a-flower#readme",
+  "private": true,
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
