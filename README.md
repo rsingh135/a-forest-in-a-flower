@@ -1,0 +1,26 @@
+# A Forest in a Flower
+
+[Play on desktop](https://rsingh135.github.io/a-forest-in-a-flower/) · Built with Astra 6.3, TypeScript, Three.js and Vite.
+
+Start as a strawberry poison frog tadpole in a Costa Rican bromeliad. Swim to the mother at the surface, quiver, switch to her, and climb out. Explore the pool as a mosquito larva or hunt as a damselfly nymph. If the nymph catches you, control passes to the predator.
+
+| Control | Action |
+| --- | --- |
+| W / S, A / D | Move forward / back, turn |
+| Up / Down | Adjust depth as the tadpole or nymph |
+| Drag | Orbit the camera |
+| E | Switch to the nearest animal in range |
+| Space | Quiver, climb or descend, dive, or strike |
+| G | Pause and revisit discovered forms or rest until morning |
+
+This first playable study covers one pool, three species and four playable forms. One day lasts four minutes. Tadpole size changes with age; full metamorphosis and a persistent food web are not simulated. Discoveries last for the session. The models and soundscape are procedural, with optional browser speech synthesis and captions. Scale, encounters, time and the ability to change bodies are storytelling devices.
+
+## Development
+
+Use Node 24+ and npm. Run `npm ci` and `npm run dev`. `npm test` runs the simulation tests. `npm run smoke` typechecks, builds, and exercises the opening through the field guide in locally installed Google Chrome with WebGL2. Set `CAPTURE_DIR` to an existing directory to capture frames. The deployment workflow publishes the tested static build on pushes to main.
+
+## References and credits
+
+- [Stynoski & Noble: tadpole begging and maternal visits](https://kerwa.ucr.ac.cr/items/b0249df8-915b-4754-8247-3f02bc68352e)
+- [University of British Columbia: bromeliad invertebrates](https://blogs.ubc.ca/costaricapitillafieldguide/)
+- [Rainforest Trail](https://polyhaven.com/a/rainforest_trail), Dimitrios Savva and Jarod Guest, Poly Haven, CC0. The background is a resized, softened panorama used for atmosphere, not a location record.
