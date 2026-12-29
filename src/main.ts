@@ -1,0 +1,150 @@
+import { Pool, animals, ids, type Id } from "./pool";
+import { habitat } from "./habitat";
+import { AudioGuide } from "./audio";
+
+const pool = new Pool(),
+  draw = habitat(pool),
+  audio = new AudioGuide();
+const el = (id: string) => document.getElementById(id)!;
+const guide = document.querySelector("dialog")!;
+const keys = new Set<string>();
+let started = false,
+  orbit = 0,
+  last = 0,
+  captionUntil = 0;
+function speak(text: string) {
+  el("caption").textContent = text;
+  captionUntil = pool.time + 8;
+  audio.narrate(text);
+}
+function enter(id: Id) {
+  const fresh = !pool.seen.has(id);
+  if (!pool.switchTo(id)) return;
+  orbit = 0;
+  guide.close();
+  if (fresh) speak(animals[id].fact);
+  else el("caption").textContent = "";
+  audio.setAir(id === "frog" && pool.outside);
+}
+function act() {
+  const { revealed, fed } = pool;
+  pool.act();
+  if (pool.fed && !fed) speak(animals.tadpole.fact);
+  if (pool.active === "frog") {
+    audio.setAir(pool.outside);
+    if (!revealed) {
+      el("reveal").hidden = false;
+      speak(
+        "This pond is held between the leaves of a bromeliad. An entire world, cradled high above the forest floor.",
+      );
+      setTimeout(() => (el("reveal").hidden = true), 6000);
+    }
+  }
+}
+function notebook() {
+  if (guide.open) {
+    guide.close();
+    return;
+  }
+  keys.clear();
+  el("count").textContent = `${pool.seen.size} of 4 life stages observed`;
+  el("entries").replaceChildren();
+  for (const id of ids) {
+    const article = document.createElement("article");
+    if (pool.seen.has(id)) {
+      const btn = document.createElement("button");
+      btn.textContent = id === pool.active ? "Current" : "Return";
+      btn.onclick = () => enter(id);
+      const title = document.createElement("b");
+      title.textContent = animals[id].name;
+      article.append(
+        btn,
+        title,
+        document.createElement("br"),
+        animals[id].fact,
+      );
+    } else article.textContent = "Not yet observed";
+    el("entries").append(article);
+  }
+  guide.showModal();
+}
+el("start").onclick = () => {
+  started = true;
+  el("opening").hidden = true;
+  audio.start();
+  speak(
+    "Here, beneath the rain, a tadpole waits. Those red toes belong to its mother.",
+  );
+};
+el("book").onclick = el("close").onclick = notebook;
+el("sound").onclick = () => {
+  audio.toggle();
+  el("sound").textContent = audio.enabled ? "Sound on" : "Sound off";
+};
+el("swap").onclick = () => {
+  if (pool.close) enter(pool.nearest);
+};
+el("act").onclick = act;
+window.onkeydown = (e) => {
+  if (!started || e.repeat) return;
+  if (e.code === "KeyG") return notebook();
+  if (guide.open) return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    act();
+  }
+  if (e.code === "KeyE" && pool.close) enter(pool.nearest);
+  keys.add(e.code);
+};
+window.onkeyup = (e) => keys.delete(e.code);
+window.onblur = () => keys.clear();
+document.querySelector("canvas")!.onpointermove = (e) => {
+  if (e.buttons) orbit -= e.movementX * 0.007;
+};
+const axis = (a: string, b: string) =>
+  Number(keys.has(a)) - Number(keys.has(b));
+function frame(now: number) {
+  const dt = Math.min(0.08, (now - last) / 1000);
+  last = now;
+  if (!guide.open) {
+    if (started) {
+      const before = pool.active,
+        seconds = pool.time;
+      pool.tick(
+        dt,
+        axis("KeyD", "KeyA"),
+        axis("KeyW", "KeyS"),
+        axis("ArrowUp", "ArrowDown"),
+      );
+      if (Math.floor(seconds / 2) !== Math.floor(pool.time / 2)) audio.drop();
+      if (pool.active !== before) {
+        orbit = 0;
+        speak("Caught. You are now the hunter. " + animals.hunter.fact);
+      }
+      if (pool.time > captionUntil) el("caption").textContent = "";
+      const id = pool.active;
+      const goals = {
+        tadpole: pool.fed
+          ? "Switch to the mother frog"
+          : "Swim to the red frog and quiver",
+        frog: pool.outside
+          ? "Look down into your nursery"
+          : "Climb into the sunlight",
+        larva: "Dive away from the damselfly",
+        hunter: "Get within striking distance of the larva",
+      };
+      el("day").textContent =
+        `Day ${pool.day}  /  ${pool.time % 240 < 120 ? "Morning" : "Afternoon"}`;
+      el("name").textContent = animals[id].name;
+      el("lead").textContent = goals[id];
+      el("swap").hidden = !pool.close;
+      el("swap").textContent =
+        `E  ·  Become ${animals[pool.nearest].name.toLowerCase()}`;
+      el("act").textContent =
+        `Space  ·  ${id === "frog" && pool.outside ? "Return to water" : animals[id].action}`;
+    } else pool.time = now * 0.001;
+    draw(dt, orbit);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
