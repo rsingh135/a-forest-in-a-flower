@@ -47,7 +47,8 @@ function notebook() {
     return;
   }
   keys.clear();
-  el("count").textContent = `${pool.seen.size} of 4 life stages observed`;
+  el("count").textContent =
+    `${pool.seen.size} of 4 life stages observed · Day ${pool.day}`;
   el("entries").replaceChildren();
   for (const id of ids) {
     const article = document.createElement("article");
@@ -66,14 +67,22 @@ function notebook() {
     } else article.textContent = "Not yet observed";
     el("entries").append(article);
   }
+  const rest = document.createElement("button");
+  rest.textContent = "Rest until next morning";
+  rest.onclick = () => {
+    pool.time = pool.day * 240;
+    guide.close();
+  };
+  el("entries").append(rest);
   guide.showModal();
 }
 el("start").onclick = () => {
   started = true;
+  pool.time = 0;
   el("opening").hidden = true;
   audio.start();
   speak(
-    "Here, beneath the rain, a tadpole waits. Those red toes belong to its mother.",
+    "Here, beneath the rain, a tadpole waits. The red frog at the surface is its mother.",
   );
 };
 el("book").onclick = el("close").onclick = notebook;

@@ -89,10 +89,13 @@ export function creature(id: Id) {
     oval(g, 0x423527, 0, 0, -0.08, 0.23, 0.18, 0.34);
     for (const s of [-1, 1])
       oval(g, black, s * 0.166, 0.075, -0.231, 0.061, 0.061, 0.065);
-    for (let j = 0; j < 10; j++) {
-      const r = 0.108 - j * 0.009;
-      oval(tail, 0x624c2e, 0, 0, 0.17 + j * 0.078, r, r, 0.14);
-    }
+    const muscle = new T.Mesh(
+      new T.CylinderGeometry(0.012, 0.117, 0.86, 20),
+      new T.MeshStandardMaterial({ color: 0x5a4929 }),
+    );
+    muscle.rotation.x = Math.PI / 2;
+    muscle.position.z = 0.54;
+    tail.add(muscle);
     const fin = oval(tail, 0xdaa862, 0, 0.02, 0.53, 0.016, 0.157, 0.48);
     fin.material.transparent = true;
     fin.material.opacity = 0.42;

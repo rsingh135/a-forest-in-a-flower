@@ -76,11 +76,13 @@ export function habitat(pool: Pool) {
   scene.background = forest;
   scene.environment = forest;
   scene.environmentIntensity = 0.48;
-  const fog = new T.FogExp2(0x12504a, 0.21);
+  const fog = new T.FogExp2(0x17645a, 0.24);
   const sun = new T.DirectionalLight(0xffedbb, 3.4);
   sun.position.set(4, 9, -4);
   scene.add(sun, new T.HemisphereLight(0xfffacf, 0x1f4239, 1.15));
   rosette(scene);
+  const perch = oval(scene, 0x859a27, 0, 0.74, -4.42, 1.1, 0.14, 2);
+  perch.material.map = foliage();
   oval(scene, 0x422910, 0, -3.6, 0, 5, 0.57, 5);
   for (let i = 0; i < 75; i++) {
     const a = i * 2.4,
@@ -94,10 +96,10 @@ export function habitat(pool: Pool) {
       0.12,
       0.08,
       0.43,
-    ).rotation.y = a;
+    ).rotation.y = Math.random() * 6;
   }
   const surface = new T.Mesh(
-    new T.CircleGeometry(3.45, 80, 0),
+    new T.PlaneGeometry(7.6, 7.6, 80, 80),
     new T.MeshPhysicalMaterial({
       side: T.DoubleSide,
       color: 0x89e9cc,
@@ -109,6 +111,59 @@ export function habitat(pool: Pool) {
     }),
   );
   surface.rotation.x = -Math.PI / 2;
+  const clock = { value: 0 };
+  surface.material.onBeforeCompile = (shader) => {
+    shader.uniforms.clock = clock;
+    shader.vertexShader =
+      "uniform float clock;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      transformed.z += .024*sin(position.x*5.+clock)*cos(position.y*6.-clock);
+    `,
+      );
+    shader.fragmentShader =
+      "uniform float clock;\n" +
+      shader.fragmentShader.replace(
+        "#include <normal_fragment_maps>",
+        `
+      #include <normal_fragment_maps>
+      vec2 p = vViewPosition.xy;
+      normal=normalize(normal + .08*vec3(sin(p.x*11.+clock)*cos(p.y*7.),cos(p.y*15.+clock),0.));
+    `,
+      );
+  };
+  scene.traverse((obj) => {
+    if (!(obj instanceof T.Mesh) || obj === surface) return;
+    obj.material.onBeforeCompile = (
+      shader: T.WebGLProgramParametersWithUniforms,
+    ) => {
+      shader.uniforms.clock = clock;
+      shader.vertexShader =
+        "varying vec3 world;\n" +
+        shader.vertexShader.replace(
+          "#include <worldpos_vertex>",
+          `
+        #include <worldpos_vertex>
+        world=(modelMatrix*vec4(transformed,1.)).xyz;
+      `,
+        );
+      shader.fragmentShader =
+        "varying vec3 world; uniform float clock;\n" +
+        shader.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `
+        vec2 uvw=world.xz+world.y*.61;
+        float t=clock*.47;
+        float lines=sin(uvw.x*4.+sin(uvw.y*3.+t))+cos(uvw.y*4.+sin(uvw.x*3.-t))+sin(dot(uvw,vec2(4.,3.))+t);
+        float caustic=pow(max(0.,1.-abs(lines)*.47),6.);
+        outgoingLight*=mix(vec3(.42, .68, .59)+vec3(.83,1.,.68)*caustic,vec3(1.),smoothstep(-2.8,.2,world.y));
+        #include <opaque_fragment>
+      `,
+        );
+    };
+  });
   scene.add(surface);
   const ripple = new T.Mesh(
     new T.RingGeometry(0.98, 1, 96),
@@ -155,33 +210,29 @@ export function habitat(pool: Pool) {
     const t = pool.time,
       p = pool.self;
     const out = pool.active === "frog" && pool.outside;
+    clock.value = t;
     rise = T.MathUtils.damp(rise, out ? 1 : 0, 2, dt);
     const a = p.yaw + orbit,
-      b = (pool.active === "frog" ? 2.65 : 1.72) + rise * 9;
+      b = (pool.active === "frog" ? 2.65 : 2.05) + rise * 12;
     camera.position.set(
       p.x - b * Math.sin(a),
       p.y + 0.47 + rise * 8,
-      p.z + b * Math.cos(a),
+      p.z + b * Math.cos(a) + rise * 3.65,
     );
-    const limit = 2.95 + rise * 16;
-    const factor = Math.max(
-      1,
-      Math.hypot(camera.position.x, camera.position.z) / limit,
-    );
-    camera.position.x /= factor;
-    camera.position.z /= factor;
+    camera.near = rise > 0.1 ? 0.05 : b - 1.21;
+    camera.updateProjectionMatrix();
     if (!out && rise < 0.05)
-      camera.position.y = Math.min(-0.12, camera.position.y);
+      camera.position.y = Math.min(-0.18, camera.position.y);
     camera.lookAt(
       p.x + 0.54 * Math.sin(a),
-      p.y + 0.07 + rise * 0.85,
-      p.z - 0.54 * Math.cos(a),
+      p.y + 0.13,
+      p.z - 0.54 * Math.cos(a) + rise * 3.65,
     );
     const submerged = camera.position.y < 0;
     scene.fog = submerged ? fog : null;
     particles.visible = submerged;
     particles.rotation.y = t * 0.045;
-    scene.backgroundIntensity = submerged ? 0.6 : 1.25;
+    scene.backgroundIntensity = submerged ? 0.08 : 1.25;
     sun.intensity = 2.4 + 1.6 * Math.cos((t * Math.PI) / 120);
     egg.visible = pool.fed;
     ripple.scale.setScalar(0.03 + (t % 2));
@@ -192,6 +243,10 @@ export function habitat(pool: Pool) {
         body = pool.bodies[id];
       g.position.set(body.x, body.y + 0.024 * Math.sin(t * 3 + i), body.z);
       g.rotation.y = -body.yaw;
+      if (id === "tadpole") {
+        g.scale.setScalar(0.83 + 0.35 * pool.growth);
+        if (pool.quiver > 0) g.rotation.y += 0.16 * Math.sin(t * 58);
+      }
       tail.rotation.y = Math.sin(t * 9 + i) * 0.26;
       if (id === "larva") tail.rotation.z = 0.25 * Math.sin(t * 6);
       if (id === "hunter") g.translateZ(-pool.strike);

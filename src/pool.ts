@@ -45,6 +45,10 @@ export class Pool {
   caught = 0;
   dive = 0;
   strike = 0;
+  quiver = 0;
+  get growth() {
+    return Math.min(1, (this.day - 1) / 35);
+  }
   get day() {
     return Math.floor(this.time / 240) + 1;
   }
@@ -79,10 +83,13 @@ export class Pool {
   act() {
     switch (this.active) {
       case "tadpole":
+        this.quiver = 0.65;
         if (distance(this.self, this.bodies.frog) < 2.1) this.fed = true;
         break;
       case "frog":
         this.outside = !this.outside;
+        if (this.outside)
+          Object.assign(this.self, { x: 0, z: -3.65, yaw: Math.PI });
         this.revealed = true;
         break;
       case "larva":
@@ -95,12 +102,16 @@ export class Pool {
   }
   tick(dt: number, turn: number, speed: number, vertical: number) {
     this.time += dt;
+    this.quiver = Math.max(0, this.quiver - dt);
     this.dive = Math.max(0, this.dive - dt);
     this.strike = Math.max(0, this.strike - dt);
     const { hunter, larva, frog } = this.bodies;
     const p = this.self;
     p.yaw += turn * dt * 2.35;
-    const step = speed * dt * (this.active === "hunter" ? 1.55 : 2.25);
+    const step =
+      this.outside && p === frog
+        ? 0
+        : speed * dt * (this.active === "hunter" ? 1.55 : 2.25);
     p.x += Math.sin(p.yaw) * step;
     p.z -= Math.cos(p.yaw) * step;
     const bound = this.active === "frog" && this.outside ? 4.4 : 2.9;

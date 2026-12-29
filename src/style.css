@@ -91,7 +91,7 @@ section {
   text-align: center;
   pointer-events: none;
   animation: fade 6s both;
-  padding-top: 59vh;
+  padding-top: 66vh;
 }
 @keyframes fade {
   0%,
