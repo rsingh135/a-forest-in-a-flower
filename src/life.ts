@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { Id } from "./pool";
 const sphere = new T.SphereGeometry(1, 24, 16);
+const detail = new T.SphereGeometry(1, 9, 6);
 export function oval(
   parent: T.Object3D,
   color: number,
@@ -12,7 +13,7 @@ export function oval(
   d: number,
 ) {
   const o = new T.Mesh(
-    sphere,
+    Math.max(w, h, d) < 0.15 ? detail : sphere,
     new T.MeshStandardMaterial({ color, roughness: 0.29 }),
   );
   o.position.set(x, y, z);

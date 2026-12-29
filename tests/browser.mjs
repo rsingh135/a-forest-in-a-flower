@@ -10,6 +10,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({
+    deviceScaleFactor: process.env.CI ? 0.5 : 1,
     viewport: process.env.CI
       ? { width: 800, height: 500 }
       : { width: 1280, height: 800 },

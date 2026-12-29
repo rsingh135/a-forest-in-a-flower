@@ -113,18 +113,20 @@ document.querySelector("canvas")!.onpointermove = (e) => {
 const axis = (a: string, b: string) =>
   Number(keys.has(a)) - Number(keys.has(b));
 function frame(now: number) {
-  const dt = Math.min(0.08, (now - last) / 1000);
+  const dt = Math.min(0.35, (now - last) / 1000);
   last = now;
   if (!guide.open) {
     if (started) {
       const before = pool.active,
         seconds = pool.time;
-      pool.tick(
-        dt,
-        axis("KeyD", "KeyA"),
-        axis("KeyW", "KeyS"),
-        axis("ArrowUp", "ArrowDown"),
-      );
+      const steps = Math.ceil(dt * 60);
+      for (let i = 0; i < steps; i++)
+        pool.tick(
+          dt / steps,
+          axis("KeyD", "KeyA"),
+          axis("KeyW", "KeyS"),
+          axis("ArrowUp", "ArrowDown"),
+        );
       if (Math.floor(seconds / 2) !== Math.floor(pool.time / 2)) audio.drop();
       if (pool.active !== before) {
         orbit = 0;
