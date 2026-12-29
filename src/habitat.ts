@@ -83,7 +83,7 @@ export function habitat(pool: Pool) {
   sun.position.set(4, 9, -4);
   scene.add(sun, new T.HemisphereLight(0xfffacf, 0x1f4239, 1.15));
   rosette(scene);
-  const perch = oval(scene, 0x859a27, 0, 0.74, -4.42, 1.1, 0.14, 2);
+  const perch = oval(scene, 0x859a27, 0, 0.74, -5.35, 1.1, 0.14, 2.19);
   perch.material.map = foliage();
   oval(scene, 0x422910, 0, -3.6, 0, 5, 0.57, 5);
   for (let i = 0; i < 75; i++) {
@@ -210,7 +210,9 @@ export function habitat(pool: Pool) {
   };
   resize();
   window.addEventListener("resize", resize);
-  let rise = 0;
+  let rise = 0,
+    wideUntil = 0,
+    wasOut = false;
   let angle = 0,
     tilt = 0,
     scale = 1;
@@ -220,7 +222,9 @@ export function habitat(pool: Pool) {
       p = pool.self;
     const out = pool.active === "frog" && pool.outside;
     clock.value = t;
-    rise = T.MathUtils.damp(rise, out ? 1 : 0, 2, dt);
+    if (out && !wasOut) wideUntil = t + 5;
+    wasOut = out;
+    rise = T.MathUtils.damp(rise, out && t < wideUntil ? 1 : 0, 2, dt);
     angle +=
       Math.atan2(Math.sin(orbit - angle), Math.cos(orbit - angle)) *
       (1 - Math.exp(-dt * 23));
@@ -243,7 +247,8 @@ export function habitat(pool: Pool) {
     );
     if (!frog && rise < 0.05)
       camera.position.y = Math.min(-0.18, camera.position.y);
-    cut.value = rise > 0.25 ? 0 : camera.position.distanceTo(focus) - 0.04;
+    cut.value =
+      rise > 0.25 ? 0 : camera.position.distanceTo(focus) - (out ? 0.7 : 0.04);
     camera.lookAt(
       focus.x + 0.12 * Math.sin(a),
       focus.y + 0.085,
@@ -264,7 +269,13 @@ export function habitat(pool: Pool) {
         body = pool.bodies[id];
       g.position.set(body.x, body.y + 0.024 * Math.sin(t * 3 + i), body.z);
       g.rotation.y = -body.yaw;
+      const model = models[i];
+      const v = pool.velocity;
+      const effort =
+        id === pool.active ? Math.min(1, Math.hypot(v.x, v.y, v.z) / 2) : 0;
+      if ("animate" in model) model.animate(t, effort, dt);
       if (id === "tadpole") {
+        g.rotation.x = id === pool.active ? v.y * 0.26 : 0;
         g.scale.setScalar(0.83 + 0.35 * pool.growth);
         if (pool.quiver > 0) g.rotation.y += 0.16 * Math.sin(t * 58);
       }

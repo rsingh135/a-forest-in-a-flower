@@ -1,3 +1,4 @@
+import { frog, tadpole } from "./amphibians";
 import * as T from "three";
 import type { Id } from "./pool";
 const sphere = new T.SphereGeometry(1, 24, 16);
@@ -36,71 +37,10 @@ export function creature(id: Id) {
   const g = new T.Group(),
     tail = new T.Group();
   g.add(tail);
-  const black = 0x161013,
-    red = 0xeb3213,
-    blue = 0x233977;
-  if (id === "frog") {
-    oval(g, red, 0, 0, 0, 0.44, 0.33, 0.67);
-    oval(g, red, 0, 0.09, -0.46, 0.47, 0.31, 0.39);
-    for (let i = 0; i < 85; i++) {
-      const a = i * 2.4,
-        b = Math.sin(i * 45) * 1.2;
-      oval(
-        g,
-        0x681e10,
-        0.43 * Math.sin(b) * Math.cos(a),
-        0.33 * Math.cos(b),
-        0.66 * Math.sin(b) * Math.sin(a),
-        0.022,
-        0.012,
-        0.023,
-      );
-    }
-    for (const s of [-1, 1]) {
-      oval(g, red, s * 0.31, 0.24, -0.57, 0.18, 0.17, 0.19);
-      oval(g, black, s * 0.36, 0.28, -0.63, 0.139, 0.139, 0.14);
-      oval(g, 0xffffff, s * 0.41, 0.36, -0.72, 0.029, 0.029, 0.029);
-      oval(g, red, s * 0.4, -0.07, 0.37, 0.22, 0.22, 0.44).rotation.y =
-        s * 0.56;
-      limb(
-        g,
-        blue,
-        0.095,
-        [s * 0.45, 0, 0.5],
-        [s * 0.68, -0.18, 0.18],
-        [s * 0.57, -0.23, 0.79],
-      );
-      limb(
-        g,
-        blue,
-        0.071,
-        [s * 0.33, 0.04, -0.35],
-        [s * 0.63, -0.13, -0.26],
-        [s * 0.57, -0.3, -0.62],
-      );
-      for (const z of [-0.6, 0.8])
-        for (let j = -1; j <= 1; j++) {
-          const x = s * (0.58 + j * 0.14),
-            end = z + (z > 0 ? 0.27 : -0.21);
-          limb(g, blue, 0.022, [s * 0.57, -0.29, z], [x, -0.32, end]);
-          oval(g, 0x5667a4, x, -0.32, end, 0.043, 0.023, 0.044);
-        }
-    }
-  } else if (id === "tadpole") {
-    oval(g, 0x423527, 0, 0, -0.08, 0.23, 0.18, 0.34);
-    for (const s of [-1, 1])
-      oval(g, black, s * 0.166, 0.075, -0.231, 0.061, 0.061, 0.065);
-    const muscle = new T.Mesh(
-      new T.CylinderGeometry(0.012, 0.117, 0.86, 20),
-      new T.MeshStandardMaterial({ color: 0x5a4929 }),
-    );
-    muscle.rotation.x = Math.PI / 2;
-    muscle.position.z = 0.54;
-    tail.add(muscle);
-    const fin = oval(tail, 0xdaa862, 0, 0.02, 0.53, 0.016, 0.157, 0.48);
-    fin.material.transparent = true;
-    fin.material.opacity = 0.42;
-  } else if (id === "larva") {
+  if (id === "frog") return frog();
+  if (id === "tadpole") return tadpole();
+  const black = 0x161013;
+  if (id === "larva") {
     oval(g, 0x865229, 0, -0.25, 0, 0.11, 0.127, 0.11);
     oval(g, 0x4c3318, 0, -0.38, -0.04, 0.083, 0.083, 0.087);
     for (let j = 0; j < 9; j++) {

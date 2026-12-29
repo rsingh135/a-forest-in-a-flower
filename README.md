@@ -6,9 +6,10 @@ Start as a strawberry poison frog tadpole in a Costa Rican bromeliad. Swim to th
 
 | Control | Action |
 | --- | --- |
-| W / S, A / D | Move forward / back, turn |
+| W / S, A / D | Move forward / back, left / right relative to the view |
 | Up / Down | Adjust depth as the tadpole or nymph |
-| Drag | Orbit the camera |
+| Drag or Left / Right | Orbit the camera |
+| Scroll / R | Zoom / recenter behind the animal |
 | E | Switch to the nearest animal in range |
 | Space | Quiver, climb or descend, dive, or strike |
 | G | Pause and revisit discovered forms or rest until morning |
