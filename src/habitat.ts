@@ -136,12 +136,14 @@ export function habitat(pool: Pool) {
     `,
       );
   };
+  const cut = { value: 0 };
   scene.traverse((obj) => {
     if (!(obj instanceof T.Mesh) || obj === surface) return;
     obj.material.onBeforeCompile = (
       shader: T.WebGLProgramParametersWithUniforms,
     ) => {
       shader.uniforms.clock = clock;
+      shader.uniforms.cut = cut;
       shader.vertexShader =
         "varying vec3 world;\n" +
         shader.vertexShader.replace(
@@ -152,10 +154,11 @@ export function habitat(pool: Pool) {
       `,
         );
       shader.fragmentShader =
-        "varying vec3 world; uniform float clock;\n" +
+        "varying vec3 world; uniform float clock; uniform float cut;\n" +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
           `
+        if(vViewPosition.z<cut && length(world.xz)>3.0) discard;
         vec2 uvw=world.xz+world.y*.61;
         float t=clock*.47;
         float lines=sin(uvw.x*4.+sin(uvw.y*3.+t))+cos(uvw.y*4.+sin(uvw.x*3.-t))+sin(dot(uvw,vec2(4.,3.))+t);
@@ -208,27 +211,43 @@ export function habitat(pool: Pool) {
   resize();
   window.addEventListener("resize", resize);
   let rise = 0;
-  return (dt: number, orbit: number) => {
+  let angle = 0,
+    tilt = 0,
+    scale = 1;
+  const focus = new T.Vector3(0, -1.35, 1.4);
+  return (dt: number, orbit: number, pitch: number, zoom: number) => {
     const t = pool.time,
       p = pool.self;
     const out = pool.active === "frog" && pool.outside;
     clock.value = t;
     rise = T.MathUtils.damp(rise, out ? 1 : 0, 2, dt);
-    const a = p.yaw + orbit,
-      b = (pool.active === "frog" ? 2.65 : 2.05) + rise * 12;
-    camera.position.set(
-      p.x - b * Math.sin(a),
-      p.y + 0.47 + rise * 8,
-      p.z + b * Math.cos(a) + rise * 3.65,
+    angle +=
+      Math.atan2(Math.sin(orbit - angle), Math.cos(orbit - angle)) *
+      (1 - Math.exp(-dt * 23));
+    tilt = T.MathUtils.damp(tilt, pitch, 20, dt);
+    scale = T.MathUtils.damp(scale, zoom, 16, dt);
+    const a = angle;
+    const frog = pool.active === "frog";
+    const b = (frog ? 2.55 : 1.82) * scale * Math.cos(tilt) + rise * 12;
+    focus.lerp(
+      new T.Vector3(p.x, p.y, p.z + rise * 3.65),
+      1 - Math.exp(-dt * 15),
     );
-    camera.near = rise > 0.1 ? 0.05 : b - 1.21;
-    camera.updateProjectionMatrix();
-    if (!out && rise < 0.05)
+    camera.position.set(
+      focus.x - b * Math.sin(a),
+      Math.max(
+        -2.91,
+        focus.y + (frog ? 0.84 : 0.44) * scale + Math.sin(tilt) * b + rise * 8,
+      ),
+      focus.z + b * Math.cos(a),
+    );
+    if (!frog && rise < 0.05)
       camera.position.y = Math.min(-0.18, camera.position.y);
+    cut.value = rise > 0.25 ? 0 : camera.position.distanceTo(focus) - 0.04;
     camera.lookAt(
-      p.x + 0.54 * Math.sin(a),
-      p.y + 0.13,
-      p.z - 0.54 * Math.cos(a) + rise * 3.65,
+      focus.x + 0.12 * Math.sin(a),
+      focus.y + 0.085,
+      focus.z - 0.12 * Math.cos(a),
     );
     const submerged = camera.position.y < 0;
     scene.fog = submerged ? fog : null;

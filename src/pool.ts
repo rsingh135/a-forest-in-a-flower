@@ -46,6 +46,10 @@ export class Pool {
   dive = 0;
   strike = 0;
   quiver = 0;
+  velocity = { x: 0, y: 0, z: 0 };
+  stop() {
+    this.velocity = { x: 0, y: 0, z: 0 };
+  }
   get growth() {
     return Math.min(1, (this.day - 1) / 35);
   }
@@ -70,6 +74,7 @@ export class Pool {
   switchTo(id: Id) {
     if (!this.seen.has(id) && distance(this.self, this.bodies[id]) >= 2.1)
       return false;
+    this.stop();
     this.active = id;
     this.seen.add(id);
     return true;
@@ -88,8 +93,7 @@ export class Pool {
         break;
       case "frog":
         this.outside = !this.outside;
-        if (this.outside)
-          Object.assign(this.self, { x: 0, z: -3.65, yaw: Math.PI });
+        this.stop();
         this.revealed = true;
         break;
       case "larva":
@@ -100,26 +104,52 @@ export class Pool {
         if (distance(this.self, this.bodies.larva) < 1.35) this.eat();
     }
   }
-  tick(dt: number, turn: number, speed: number, vertical: number) {
+  tick(
+    dt: number,
+    right: number,
+    forward: number,
+    vertical: number,
+    camera = 0,
+  ) {
     this.time += dt;
     this.quiver = Math.max(0, this.quiver - dt);
     this.dive = Math.max(0, this.dive - dt);
     this.strike = Math.max(0, this.strike - dt);
     const { hunter, larva, frog } = this.bodies;
     const p = this.self;
-    p.yaw += turn * dt * 2.35;
-    const step =
-      this.outside && p === frog
-        ? 0
-        : speed * dt * (this.active === "hunter" ? 1.55 : 2.25);
-    p.x += Math.sin(p.yaw) * step;
-    p.z -= Math.cos(p.yaw) * step;
-    const bound = this.active === "frog" && this.outside ? 4.4 : 2.9;
-    const scale = Math.max(1, Math.hypot(p.x, p.z) / bound);
-    p.x /= scale;
-    p.z /= scale;
-    if (p !== frog && p !== larva)
-      p.y = Math.min(-0.38, Math.max(-2.65, p.y + vertical * dt * 1.7));
+    const perch = p === frog && this.outside;
+    const v = this.velocity;
+    const sin = Math.sin(camera),
+      cos = Math.cos(camera);
+    const speed =
+      (perch ? 0.85 : p === hunter ? 1.65 : 2.25) /
+      Math.max(1, Math.hypot(right, forward));
+    const x = (right * cos + forward * sin) * speed,
+      z = (right * sin - forward * cos) * speed;
+    const ease = 1 - Math.exp(-dt * 17);
+    v.x += (x - v.x) * ease;
+    v.z += (z - v.z) * ease;
+    v.y += ((p === frog || p === larva ? 0 : vertical * 1.65) - v.y) * ease;
+    if (right || forward) {
+      const diff = Math.atan2(x, -z) - p.yaw;
+      p.yaw +=
+        Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-dt * 13));
+    }
+    p.x += v.x * dt;
+    p.z += v.z * dt;
+    p.y = Math.max(-2.6, Math.min(p === frog ? 2 : -0.38, p.y + v.y * dt));
+    if (perch) {
+      const pull = 1 - Math.exp(-dt * 5);
+      p.x += (Math.max(-0.48, Math.min(0.48, p.x)) - p.x) * pull;
+      p.z += (Math.max(-5.25, Math.min(-3.65, p.z)) - p.z) * pull;
+    } else {
+      const scale = Math.max(
+        1,
+        Math.hypot(p.x, p.z) / (p === frog ? 2.35 : 2.85),
+      );
+      p.x /= scale;
+      p.z /= scale;
+    }
     frog.y += ((this.outside ? 1.2 : -0.13) - frog.y) * Math.min(1, dt * 3);
     larva.y +=
       ((this.dive > 0 ? -2.35 : -0.42) - larva.y) * Math.min(1, dt * 3);

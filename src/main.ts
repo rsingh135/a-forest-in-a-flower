@@ -10,6 +10,8 @@ const guide = document.querySelector("dialog")!;
 const keys = new Set<string>();
 let started = false,
   orbit = 0,
+  pitch = 0,
+  zoom = 1,
   last = 0,
   captionUntil = 0;
 function speak(text: string) {
@@ -20,7 +22,9 @@ function speak(text: string) {
 function enter(id: Id) {
   const fresh = !pool.seen.has(id);
   if (!pool.switchTo(id)) return;
-  orbit = 0;
+  orbit = pool.self.yaw;
+  pitch = 0;
+  keys.clear();
   guide.close();
   if (fresh) speak(animals[id].fact);
   else el("caption").textContent = "";
@@ -29,6 +33,12 @@ function enter(id: Id) {
 function act() {
   const { revealed, fed } = pool;
   pool.act();
+  if (pool.active === "frog") {
+    keys.clear();
+    orbit = Math.PI;
+    pitch = 0;
+    zoom = 1;
+  }
   if (pool.fed && !fed) speak(animals.tadpole.fact);
   if (pool.active === "frog") {
     audio.setAir(pool.outside);
@@ -47,6 +57,7 @@ function notebook() {
     return;
   }
   keys.clear();
+  pool.stop();
   el("count").textContent =
     `${pool.seen.size} of 4 life stages observed · Day ${pool.day}`;
   el("entries").replaceChildren();
@@ -98,6 +109,12 @@ window.onkeydown = (e) => {
   if (!started || e.repeat) return;
   if (e.code === "KeyG") return notebook();
   if (guide.open) return;
+  if (e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code === "KeyR") {
+    orbit = pool.self.yaw;
+    pitch = 0;
+    zoom = 1;
+  }
   if (e.code === "Space") {
     e.preventDefault();
     act();
@@ -106,30 +123,44 @@ window.onkeydown = (e) => {
   keys.add(e.code);
 };
 window.onkeyup = (e) => keys.delete(e.code);
-window.onblur = () => keys.clear();
-document.querySelector("canvas")!.onpointermove = (e) => {
-  if (e.buttons) orbit -= e.movementX * 0.007;
+window.onblur = () => {
+  keys.clear();
+  pool.stop();
+};
+const canvas = document.querySelector("canvas")!;
+canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove = (e) => {
+  if (!canvas.hasPointerCapture(e.pointerId)) return;
+  orbit += e.movementX * 0.006;
+  pitch = Math.max(-0.45, Math.min(0.95, pitch + e.movementY * 0.004));
+};
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.65, Math.min(1.45, zoom * Math.exp(e.deltaY * 0.001)));
 };
 const axis = (a: string, b: string) =>
   Number(keys.has(a)) - Number(keys.has(b));
 function frame(now: number) {
-  const dt = Math.min(0.35, (now - last) / 1000);
+  const dt = Math.min(0.12, (now - last) / 1000);
   last = now;
   if (!guide.open) {
     if (started) {
       const before = pool.active,
         seconds = pool.time;
       const steps = Math.ceil(dt * 60);
+      orbit += axis("ArrowRight", "ArrowLeft") * dt * 1.9;
       for (let i = 0; i < steps; i++)
         pool.tick(
           dt / steps,
           axis("KeyD", "KeyA"),
           axis("KeyW", "KeyS"),
           axis("ArrowUp", "ArrowDown"),
+          orbit,
         );
       if (Math.floor(seconds / 2) !== Math.floor(pool.time / 2)) audio.drop();
       if (pool.active !== before) {
-        orbit = 0;
+        orbit = pool.self.yaw;
+        keys.clear();
         speak("Caught. You are now the hunter. " + animals.hunter.fact);
       }
       if (pool.time > captionUntil) el("caption").textContent = "";
@@ -154,7 +185,7 @@ function frame(now: number) {
       el("act").textContent =
         `Space  ·  ${id === "frog" && pool.outside ? "Return to water" : animals[id].action}`;
     } else pool.time = now * 0.001;
-    draw(dt, orbit);
+    draw(dt, orbit, pitch, zoom);
   }
   requestAnimationFrame(frame);
 }
