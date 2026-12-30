@@ -57,6 +57,16 @@ function at(x: number, y: number, z: number, yaw = 0) {
   return { x, y, z, yaw };
 }
 export type Body = ReturnType<typeof at>;
+const size: Record<Id, [number, number]> = {
+  frog: [0.85, 0.38],
+  tadpole: [0.43, 0.2],
+  larva: [0.26, 0.47],
+  hunter: [0.64, 0.19],
+  ant: [0.4, 0.19],
+  bee: [0.46, 0.25],
+  spider: [0.48, 0.46],
+};
+export const webHeight = ground(web.x, web.z) + 2;
 export function distance(a: Body, b: Body) {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
@@ -68,9 +78,73 @@ export class Pool {
     hunter: at(-1.65, -1.45, -0.35),
     ant: at(0, ground(0, 5) + 0.14, 5),
     bee: at(-5, ground(-5, -2) + 2, -2),
-    spider: at(5, ground(5, -6) + 2, -6),
+    spider: at(web.x, webHeight, web.z + 0.15),
   };
   active: Id = "tadpole";
+  workers = Array.from({ length: 10 }, () => at(0, 0, 0));
+  private contacts(p: Body, id: Id) {
+    const [width, height] = size[id];
+    const climbing = id === "spider";
+    const separate = (b: Body, other: Id) => {
+      if (b === p) return;
+      const r = width + size[other][0],
+        h = height + size[other][1];
+      const dx = (p.x - b.x) / r,
+        dy = (p.y - b.y) / h,
+        dz = (p.z - b.z) / r;
+      if (dx * dx + dy * dy + dz * dz >= 1) return;
+      const offset = climbing ? dz : dy;
+      const radius = Math.sqrt(1 - offset * offset);
+      const len = Math.hypot(dx, climbing ? dy : dz);
+      const nx = len ? dx / len : 1,
+        ny = len ? (climbing ? dy : dz) / len : 0;
+      p.x = b.x + r * radius * nx;
+      if (climbing) p.y = b.y + h * radius * ny;
+      else p.z = b.z + r * radius * ny;
+      if (p === this.self) {
+        const v = this.velocity;
+        const nz = climbing ? -ny : ny;
+        const inward = Math.min(0, v.x * nx + v.z * nz);
+        v.x -= nx * inward;
+        v.z -= nz * inward;
+      }
+    };
+    for (const other of ids) {
+      if (this.inForest(other) !== this.forest) continue;
+      if (other === "larva") {
+        for (const l of this.larvae) separate(l, other);
+      } else separate(this.bodies[other], other);
+    }
+    if (climbing && this.time >= this.nextFly) {
+      const dx = p.x - web.x - 1.1,
+        dy = p.y - webHeight - 0.65;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.38) {
+        p.x = web.x + 1.1 + (d ? (0.38 * dx) / d : -0.38);
+        p.y = webHeight + 0.65 + (d ? (0.38 * dy) / d : 0);
+      }
+    }
+  }
+  private march() {
+    this.workers.forEach((w, i) => {
+      const f = (this.time * 0.056 + i / this.workers.length) % 1;
+      w.x = leaves.x + 10 * f;
+      const lane = 3 - f + 0.21 * Math.sin(f * 9);
+      w.z = lane;
+      for (const id of ["frog", "ant", "bee"] as const) {
+        if (!this.inForest(id)) continue;
+        const b = this.bodies[id],
+          r = size[id][0] + 0.34;
+        if (Math.abs(b.y - ground(w.x, lane)) > size[id][1] + 0.33) continue;
+        const dx = Math.abs(b.x - w.x);
+        if (dx < r * 1.5 && Math.abs(w.z - b.z) < r) {
+          const gap = r * Math.cos((dx * Math.PI) / (3 * r));
+          if (Math.abs(w.z - b.z) < gap) w.z = b.z + (b.z > 2.5 ? -gap : gap);
+        }
+      }
+      w.y = ground(w.x, w.z) + 0.1;
+    });
+  }
   seen = new Set<Id>(["tadpole"]);
   time = 0;
   fed = false;
@@ -292,7 +366,10 @@ export class Pool {
     const p = this.self;
     const perch = p === frog && this.outside && !this.away;
     const v = this.velocity;
-    if (this.active === "spider") camera = 0;
+    if (this.active === "spider") {
+      camera = 0;
+      forward = Math.max(-1, Math.min(1, forward + vertical));
+    }
     const sin = Math.sin(camera),
       cos = Math.cos(camera);
     const speed =
@@ -321,19 +398,13 @@ export class Pool {
         Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-dt * 13));
     }
     p.x += v.x * dt;
-    p.z += v.z * dt;
+    if (this.active !== "spider") p.z += v.z * dt;
     if (this.forest) {
       p.x = Math.max(-13, Math.min(13, p.x));
       p.z = Math.max(-13, Math.min(13, p.z));
       const floor = ground(p.x, p.z);
       if (this.active === "spider") {
-        p.z = web.z;
-        p.x = Math.max(web.x - 1.58, Math.min(web.x + 1.58, p.x));
-        const base = ground(web.x, web.z);
-        p.y = Math.max(
-          base + 0.55,
-          Math.min(base + 3.5, p.y + (forward + vertical) * dt * 1.55),
-        );
+        p.y -= v.z * dt;
       } else if (this.active === "bee")
         p.y = Math.max(floor + 0.35, Math.min(10, p.y + v.y * dt * 1.9));
       else
@@ -342,6 +413,16 @@ export class Pool {
           (p === frog
             ? 0.35 + Math.sin((Math.PI * this.jump) / 0.72) * 1.7
             : 0.14);
+      this.contacts(p, this.active);
+      if (this.active === "spider") {
+        const bound = Math.max(
+          1,
+          Math.hypot(p.x - web.x, p.y - webHeight) / 1.52,
+        );
+        p.x = web.x + (p.x - web.x) / bound;
+        p.y = webHeight + (p.y - webHeight) / bound;
+      }
+      this.march();
       return;
     }
     p.y = Math.max(-2.6, Math.min(p === frog ? 2 : -0.38, p.y + v.y * dt));
@@ -363,15 +444,17 @@ export class Pool {
       l.y +=
         ((l === larva && this.dive > 0 ? -2.35 : -0.42) - l.y) *
         Math.min(1, dt * 3);
+    this.contacts(p, this.active);
     if (this.active === "larva" && !this.escape) {
       const d = distance(hunter, larva);
-      if (d < 0.82) {
+      if (d < 0.94) {
         this.eat();
         return;
       }
       hunter.yaw = Math.atan2(larva.x - hunter.x, hunter.z - larva.z);
       for (const axis of ["x", "z", "y"] as const)
         hunter[axis] += ((larva[axis] - hunter[axis]) * dt * 0.48) / d;
+      this.contacts(hunter, "hunter");
     }
   }
 }
