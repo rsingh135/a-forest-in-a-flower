@@ -120,12 +120,13 @@ export class Pool {
       } else separate(this.bodies[other], other);
     }
     if (climbing && this.time >= this.nextFly) {
-      const dx = p.x - web.x - 1.1,
-        dy = p.y - webHeight - 0.65;
+      const { x, y } = this.prey;
+      const dx = p.x - web.x - x,
+        dy = p.y - webHeight - y;
       const d = Math.hypot(dx, dy);
       if (d < 0.38) {
-        p.x = web.x + 1.1 + (d ? (0.38 * dx) / d : -0.38);
-        p.y = webHeight + 0.65 + (d ? (0.38 * dy) / d : 0);
+        p.x = web.x + x + (d ? (0.38 * dx) / d : -0.38);
+        p.y = webHeight + y + (d ? (0.38 * dy) / d : 0);
       }
     }
   }
@@ -181,21 +182,35 @@ export class Pool {
     this.jump = 0;
   }
   get lead(): [string, Site] {
-    if (this.active === "ant")
+    if (this.active === "ant" && (this.carried || !this.deliveries))
       return this.carried
         ? ["Carry the leaf to the nest", nest]
         : ["Cut a piece from the green leaf", leaves];
     if (this.active === "bee" && this.scents.size < flowers.length)
       return [
         "Collect orchid scent · " + this.scents.size + "/3",
-        flowers.find((_, i) => !this.scents.has(i))!,
+        flowers
+          .filter((_, i) => !this.scents.has(i))
+          .sort((a, b) => gap(a, this.self) - gap(b, this.self))[0],
       ];
     if (this.active === "spider")
-      return ["Follow the vibrating strand", { x: web.x + 1.1, z: web.z }];
+      return [
+        "Follow the vibrating strand",
+        { x: web.x + this.prey.x, z: web.z },
+      ];
     for (const id of ["ant", "bee", "spider"] as const)
       if (!this.seen.has(id))
         return ["Find the " + animals[id].name.toLowerCase(), this.bodies[id]];
-    return ["Return to the ant trail", nest];
+    if (!this.deliveries) return ["Help the leafcutters", this.bodies.ant];
+    if (this.scents.size < 3)
+      return ["Finish the orchid perfume", this.bodies.bee];
+    if (!this.flies) return ["Investigate the web", this.bodies.spider];
+    return ["Clearing explored · F to return to the nursery", this.self];
+  }
+  get prey() {
+    const angle = Math.PI / 6 + this.flies * 2.4;
+    const r = 1.27 + 0.16 * Math.sin(this.flies * 4);
+    return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
   }
   forestAction() {
     const p = this.self;
@@ -229,13 +244,19 @@ export class Pool {
       return "The web is still. Wait for another visitor.";
     this.pulse = 1.5;
     if (
-      Math.hypot(p.x - web.x - 1.1, p.y - ground(web.x, web.z) - 2.65) < 0.65
+      Math.hypot(p.x - web.x - this.prey.x, p.y - webHeight - this.prey.y) <
+      0.65
     ) {
       this.flies++;
       this.nextFly = this.time + 12;
       return "Fly caught. The radial threads carried its movements to your feet.";
     }
-    return "A fly is struggling on the upper right. Move along the silk.";
+    return (
+      "A fly is struggling on the " +
+      (this.prey.y > 0 ? "upper " : "lower ") +
+      (this.prey.x > 0 ? "right" : "left") +
+      ". Move along the silk."
+    );
   }
   caught = 0;
   larvae = [
@@ -290,6 +311,13 @@ export class Pool {
     return this.bodies[this.active];
   }
   get nearest() {
+    if (
+      this.active === "tadpole" &&
+      this.fed &&
+      !this.seen.has("frog") &&
+      this.range("frog") < 2.1
+    )
+      return "frog";
     if (this.active === "hunter" && this.range("larva") < 2.1) return "larva";
     return ids
       .filter((k) => k !== this.active)

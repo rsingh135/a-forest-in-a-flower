@@ -294,7 +294,26 @@ function silk(scene: T.Scene) {
       ),
   );
   net.add(new T.Line(new T.BufferGeometry().setFromPoints(spiral), thread));
-  const fly = oval(net, 0x332419, 1.1, 0.65, 0, 0.079, 0.12, 0.055);
+  const fly = new T.Group();
+  net.add(fly);
+  oval(fly, 0x173332, 0, 0, 0.04, 0.062, 0.112, 0.06);
+  oval(fly, 0x321d18, 0, 0.102, 0.04, 0.063, 0.05, 0.052);
+  for (const s of [-1, 1]) {
+    oval(fly, 0xb63a24, s * 0.038, 0.114, 0.07, 0.032, 0.03, 0.026);
+    const wing = oval(
+      fly,
+      0xbbe7e7,
+      s * 0.082,
+      -0.041,
+      0.08,
+      0.05,
+      0.132,
+      0.01,
+    );
+    wing.rotation.z = s * 0.6;
+    wing.material.transparent = true;
+    wing.material.opacity = 0.64;
+  }
   for (const s of [-1, 1]) {
     const x = web.x + s * 2.18;
     branch(
@@ -556,7 +575,9 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     spider.g.rotation.set(Math.PI / 2, 0, -b.yaw, "ZXY");
     stepOnSilk(spider.g.position, b.yaw, t, dt);
     net.rotation.z = pool.pulse * 0.008 * Math.sin(52 * t);
-    fly.position.y = 0.65 + Math.sin(48 * t) * 0.029;
+    const prey = pool.prey;
+    fly.position.set(prey.x, prey.y + Math.sin(48 * t) * 0.021, 0);
+    fly.rotation.z = 0.25 * Math.sin(28 * t);
     fly.visible = pool.nextFly <= t;
     fragment.visible = pool.carried;
     pollen.rotation.y = t * 0.026;
@@ -568,8 +589,11 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     });
     const d = (id === "frog" ? 3.65 : id === "bee" ? 3.1 : 2.1) * zoom;
     if (id === "spider") {
-      camera.position.set(web.x, net.position.y, web.z + 4.35 * zoom);
-      camera.lookAt(net.position);
+      const follow = T.MathUtils.clamp((1 - zoom) * 2.8, 0, 1);
+      const x = T.MathUtils.lerp(web.x, p.x, follow),
+        y = T.MathUtils.lerp(net.position.y, p.y, follow);
+      camera.position.set(x, y, web.z + 4.35 * zoom);
+      camera.lookAt(x, y, web.z);
     } else {
       const h = Math.max(0.1, 0.34 + tilt);
       const x = p.x - Math.sin(a) * d * Math.cos(h),
