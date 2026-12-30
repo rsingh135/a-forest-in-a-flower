@@ -7,6 +7,8 @@ Start as a strawberry poison frog tadpole in a Costa Rican bromeliad. Swim to th
 | Control | Action |
 | --- | --- |
 | W / S, A / D | Move forward / back, left / right relative to the view |
+| Shift | Hold for fine movement |
+| P | Photograph the current animal's view; select the photo in the guide to download it |
 | Up / Down | Adjust depth as the tadpole or nymph |
 | Drag or Left / Right | Orbit the camera |
 | Scroll / R | Zoom / recenter behind the animal |
@@ -20,7 +22,9 @@ Explore a bromeliad pool and a forest clearing as six species in seven playable 
 
 After climbing out as the frog, press F to explore the clearing. Follow the directional lead to the leafcutter ant, cut a fragment and take it to the nest. Fly as the orchid bee (Up/Down changes altitude), collect three scents, or move across the orb-weaver's web with WASD to intercept a fly. Use Space for each animal's action.
 
-One day lasts four minutes. Tadpole size changes with age; full metamorphosis and a persistent food web are not simulated. Discoveries last for the session. The models and soundscape are procedural, with optional browser speech synthesis and captions. Scale, encounters, time and the ability to change bodies are storytelling devices.
+One day lasts four minutes. The game saves the expedition and the latest photograph per animal in local browser storage when available. Use the same browser and address to continue. Offline HTML storage depends on browser support and file path. Nothing is uploaded.
+
+Tadpole size changes with age; full metamorphosis and a persistent food web are not simulated. The models and soundscape are procedural, with optional browser speech synthesis and captions. Scale, encounters, time and the ability to change bodies are storytelling devices.
 
 ## Development
 

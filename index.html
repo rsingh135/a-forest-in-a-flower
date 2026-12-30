@@ -15,6 +15,7 @@
       </div>
       <nav>
         <button id="travel" hidden></button>
+        <button id="photo">Photo · P</button>
         <button id="sound">Sound on</button
         ><button id="book">Field guide · G</button>
       </nav>
@@ -26,12 +27,13 @@
       ><button id="follow" hidden>Q · Follow another larva</button>
     </main>
     <footer>
-      WASD · Move &emsp; ↑ ↓ · Depth &emsp; Drag or ← → · Look &emsp; Scroll ·
-      Zoom &emsp; R · Recenter
+      WASD · Move &emsp; Shift · Slow &emsp; ↑ ↓ · Depth &emsp; Drag or ← → ·
+      Look &emsp; Scroll · Zoom &emsp; R · Recenter
     </footer>
     <section id="opening">
       <small>01 &nbsp; / &nbsp; Costa Rica &nbsp; · &nbsp; Wet season</small>
       <h1>Below the surface</h1>
+      <button id="resume" hidden>Continue expedition</button>
       <button id="start">Begin expedition &nbsp; →</button>
     </section>
     <section id="reveal" hidden>
@@ -41,6 +43,7 @@
     <dialog>
       <button id="close">Return · G</button><small id="count"></small>
       <h2>Field guide</h2>
+      <p id="summary"></p>
       <div id="entries"></div>
     </dialog>
     <script type="module" src="./src/main.ts"></script>

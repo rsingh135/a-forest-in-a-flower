@@ -1,4 +1,5 @@
-import { Pool, animals, ids, aquatic, gap, type Id } from "./pool";
+import { Pool, animals, ids, aquatic, gap, ground, type Id } from "./pool";
+import { snapshot, restore, saveKey, fieldPhoto, observation } from "./journal";
 import { habitat } from "./habitat";
 import { AudioGuide } from "./audio";
 
@@ -8,6 +9,40 @@ const pool = new Pool(),
 const el = (id: string) => document.getElementById(id)!;
 const guide = document.querySelector("dialog")!;
 const keys = new Set<string>();
+let previous: ReturnType<typeof restore> | undefined;
+let photos: Partial<Record<Id, string>> = {};
+let capture = false,
+  saving = true;
+try {
+  const text = localStorage.getItem(saveKey);
+  if (text) {
+    previous = restore(text);
+    el("resume").hidden = false;
+    el("resume").textContent =
+      "Continue · Day " +
+      previous.pool.day +
+      " · " +
+      animals[previous.pool.active].name;
+    el("start").textContent = "New expedition";
+  }
+} catch {
+  saving = false;
+}
+function save() {
+  if (!started || !saving) return;
+  try {
+    localStorage.setItem(saveKey, snapshot(pool, photos));
+  } catch {
+    saving = false;
+  }
+}
+window.addEventListener("pagehide", save);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) save();
+});
+el("photo").onclick = () => {
+  capture = true;
+};
 let started = false,
   orbit = 0,
   pitch = 0,
@@ -29,10 +64,12 @@ function enter(id: Id) {
   if (fresh) speak(animals[id].fact);
   else el("caption").textContent = "";
   audio.setAir(pool.forest || (id === "frog" && pool.outside));
+  save();
 }
 function travel() {
   if (!pool.forest && !(pool.active === "frog" && pool.outside)) return;
   pool.travel();
+  save();
   el("reveal").hidden = true;
   keys.clear();
   pitch = 0;
@@ -49,6 +86,7 @@ function act() {
   if (pool.forest) {
     const note = pool.forestAction();
     if (note) speak(note);
+    save();
     return;
   }
   const { revealed, fed, caught } = pool;
@@ -66,6 +104,7 @@ function act() {
     zoom = 1;
   }
   if (pool.fed && !fed) speak(animals.tadpole.fact);
+  save();
   if (pool.active === "frog") {
     audio.setAir(pool.outside);
     if (!revealed) {
@@ -84,6 +123,13 @@ function notebook() {
   }
   keys.clear();
   pool.stop();
+  save();
+  el("summary").textContent =
+    Object.keys(photos).length +
+    " / 7 photographs · " +
+    (saving
+      ? "Saved in this browser"
+      : "Session only — browser storage unavailable");
   el("count").textContent =
     `${aquatic.filter((id) => pool.seen.has(id)).length} of 4 pool forms · ${pool.seen.size} of 7 total · Day ${pool.day}`;
   el("entries").replaceChildren();
@@ -99,25 +145,63 @@ function notebook() {
       btn.onclick = () => enter(id);
       const title = document.createElement("b");
       title.textContent = animals[id].name;
-      article.append(
-        btn,
-        title,
-        document.createElement("br"),
-        animals[id].fact,
-      );
-    } else article.textContent = "Not yet observed";
+      const note = document.createElement("small");
+      note.textContent = observation(pool, id);
+      const copy = document.createElement("div");
+      copy.append(title, note, animals[id].fact);
+      const photo = photos[id];
+      if (photo) {
+        const link = document.createElement("a");
+        link.href = photo;
+        link.download = id + ".jpg";
+        link.title = "Download photograph";
+        const img = new Image();
+        img.src = photo;
+        img.alt = animals[id].name + " field photograph";
+        link.append(img);
+        article.append(link);
+      }
+      article.append(copy, btn);
+    } else {
+      article.className = "unseen";
+      article.textContent = {
+        tadpole: "",
+        frog: "Look for red toes at the waterline.",
+        larva: "Look for a breathing tube at the surface.",
+        hunter: "Search the depths for an ambush hunter.",
+        ant: "Follow the trail of moving leaves.",
+        bee: "Look in front of a pink orchid.",
+        spider: "Find silk strung between two stems.",
+      }[id];
+    }
     el("entries").append(article);
   }
   const rest = document.createElement("button");
   rest.textContent = "Rest until next morning";
   rest.onclick = () => {
     pool.time = pool.day * 240;
+    save();
     guide.close();
   };
   el("entries").append(rest);
   guide.showModal();
 }
+el("resume").onclick = () => {
+  if (!previous) return;
+  Object.assign(pool, previous.pool);
+  photos = previous.photos;
+  started = true;
+  el("opening").hidden = true;
+  orbit = pool.self.yaw;
+  audio.start();
+  audio.setAir(pool.forest || (pool.active === "frog" && pool.outside));
+};
 el("start").onclick = () => {
+  if (
+    previous &&
+    !confirm("Start over? This replaces your saved expedition and photographs.")
+  )
+    return;
   started = true;
   pool.time = 0;
   el("opening").hidden = true;
@@ -140,6 +224,10 @@ window.onkeydown = (e) => {
   if (!started || e.repeat) return;
   if (e.code === "KeyG") return notebook();
   if (guide.open) return;
+  if (e.code === "KeyP") {
+    capture = true;
+    return;
+  }
   if (e.code === "KeyF") return travel();
   if (e.code.startsWith("Arrow")) e.preventDefault();
   if (e.code === "KeyR") {
@@ -181,16 +269,18 @@ function frame(now: number) {
       const before = pool.active,
         seconds = pool.time;
       const steps = Math.ceil(dt * 60);
+      const pace = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 0.32 : 1;
       orbit += axis("ArrowRight", "ArrowLeft") * dt * 1.9;
       for (let i = 0; i < steps; i++)
         pool.tick(
           dt / steps,
-          axis("KeyD", "KeyA"),
-          axis("KeyW", "KeyS"),
-          axis("ArrowUp", "ArrowDown"),
+          axis("KeyD", "KeyA") * pace,
+          axis("KeyW", "KeyS") * pace,
+          axis("ArrowUp", "ArrowDown") * pace,
           orbit,
         );
       if (Math.floor(seconds / 2) !== Math.floor(pool.time / 2)) audio.drop();
+      if (Math.floor(seconds / 5) !== Math.floor(pool.time / 5)) save();
       if (pool.active !== before) {
         orbit = pool.self.yaw;
         keys.clear();
@@ -200,7 +290,9 @@ function frame(now: number) {
       const id = pool.active;
       const goals = {
         tadpole: pool.fed
-          ? "Switch to the mother frog"
+          ? pool.seen.has("frog")
+            ? "Explore the pool · G to revisit the mother"
+            : "Switch to the mother frog"
           : "Swim to the red frog and quiver",
         frog: pool.outside
           ? "Look down into your nursery"
@@ -226,12 +318,25 @@ function frame(now: number) {
         const arrow = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
           ((Math.round((dir * 4) / Math.PI) % 8) + 8) % 8
         ];
-        el("lead").textContent =
-          id === "spider"
+        const distance = gap(pool.self, target);
+        const altitude = pool.self.y - ground(target.x, target.z) - 2;
+        const near = id === "bee" && pool.scents.size < 3 && distance < 2;
+        el("lead").textContent = near
+          ? Math.abs(altitude) >= 1.6
+            ? altitude > 0
+              ? "↓ Descend to the petals"
+              : "↑ Rise to the petals"
+            : "Space · Gather this orchid’s scent"
+          : id === "spider"
             ? pool.nextFly > pool.time
               ? "Fly caught · Wait for another vibration"
               : "WASD · Climb toward the fly, then press Space"
-            : goal + "  " + (gap(pool.self, target) < 1.5 ? "· Here" : arrow);
+            : goal +
+              (target === pool.self
+                ? ""
+                : distance < 1.5
+                  ? " · Here"
+                  : "  " + arrow);
       } else
         el("lead").textContent =
           id === "frog" && pool.outside
@@ -253,6 +358,14 @@ function frame(now: number) {
       el("act").textContent = "Space  ·  " + action;
     } else pool.time = now * 0.001;
     draw(dt, orbit, pitch, zoom);
+    if (started && capture) {
+      capture = false;
+      photos[pool.active] = fieldPhoto(canvas);
+      save();
+      canvas.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 210 });
+      el("caption").textContent = "Photograph added to the field guide · G";
+      captionUntil = pool.time + 2.2;
+    }
   }
   requestAnimationFrame(frame);
 }
