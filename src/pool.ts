@@ -77,7 +77,11 @@ export class Pool {
     larva: at(1.6, -0.43, 0.1),
     hunter: at(-1.65, -1.45, -0.35),
     ant: at(0, ground(0, 5) + 0.14, 5),
-    bee: at(-5, ground(-5, -2) + 2, -2),
+    bee: at(
+      flowers[0].x,
+      ground(flowers[0].x, flowers[0].z) + 2,
+      flowers[0].z + 1.4,
+    ),
     spider: at(web.x, webHeight, web.z + 0.15),
   };
   active: Id = "tadpole";
