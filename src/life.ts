@@ -126,6 +126,7 @@ export function creature(id: Id) {
           0.011,
         ).rotation.x = -0.68;
   } else {
+    const legs: T.Group[] = [];
     oval(g, 0x806330, 0, 0, -0.31, 0.21, 0.12, 0.19);
     for (let j = 0; j < 10; j++) {
       const r = 0.13 - 0.009 * j;
@@ -133,19 +134,35 @@ export function creature(id: Id) {
     }
     for (const s of [-1, 1]) {
       oval(g, 0x221907, s * 0.17, 0.05, -0.36, 0.078, 0.078, 0.078);
-      for (let j = -1; j <= 1; j++)
+      for (let j = -1; j <= 1; j++) {
+        const leg = new T.Group();
+        legs.push(leg);
+        g.add(leg);
         limb(
-          g,
+          leg,
           0x8a5928,
           0.017,
           [0, 0, 0],
           [s * 0.25, 0.095, j * 0.21],
           [s * 0.44, -0.13, j * 0.36],
         );
+      }
     }
     for (let i = -1; i <= 1; i++)
       oval(tail, 0x99803c, 0.09 * i, 0, 0.95, 0.045, 0.08, 0.22).rotation.y =
         i * 0.35;
+    return {
+      g,
+      tail,
+      animate(t: number, speed: number) {
+        legs.forEach((leg, i) => {
+          const s = i < 3 ? -1 : 1,
+            cycle = t * 11 + i * Math.PI;
+          leg.rotation.y = s * 0.38 * Math.sin(cycle) * speed;
+          leg.rotation.z = s * 0.24 * Math.cos(cycle) * speed;
+        });
+      },
+    };
   }
   return { g, tail };
 }

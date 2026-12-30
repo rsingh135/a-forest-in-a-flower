@@ -242,7 +242,7 @@ export function habitat(pool: Pool) {
     const a = angle;
     if (pool.forest) {
       woods ??= rainforest(pool, forest, foliage());
-      woods(renderer, camera, a, tilt, scale);
+      woods(renderer, camera, a, tilt, scale, dt);
       return;
     }
     const frog = pool.active === "frog";
@@ -287,8 +287,13 @@ export function habitat(pool: Pool) {
       const model = models[i];
       const v = pool.velocity;
       const effort =
-        id === pool.active ? Math.min(1, Math.hypot(v.x, v.y, v.z) / 2) : 0;
-      if ("animate" in model) model.animate(t, effort, dt);
+        id === pool.active
+          ? Math.min(1, Math.hypot(v.x, v.y, v.z) / 2)
+          : id === "hunter" && pool.active === "larva" && !pool.escape
+            ? 0.5
+            : 0;
+      if ("animate" in model)
+        model.animate(t, effort, dt, id === "frog" && pool.outside);
       if (id === "tadpole") {
         g.rotation.x = id === pool.active ? v.y * 0.26 : 0;
         g.scale.setScalar(0.83 + 0.35 * pool.growth);

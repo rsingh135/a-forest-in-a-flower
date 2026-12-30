@@ -159,6 +159,8 @@ export function frog() {
   ]);
   const throat = bead(g, red, 0, 0.012, -0.512, 0.285, 0.116, 0.27);
   const legs: T.Group[] = [];
+  const arms: T.Group[] = [];
+  let phase = 0;
   for (const s of [-1, 1]) {
     const side = new T.Group();
     side.scale.x = s;
@@ -187,7 +189,14 @@ export function frog() {
       [0.26, -0.293, 0.128, 0.051],
       [0.37, -0.313, 0.019, 0.039],
     ]);
-    tube(side, blue, [
+    const arm = new T.Group();
+    arm.position.set(0.263, 0.036, -0.345);
+    arms.push(arm);
+    side.add(arm);
+    const forearm = new T.Group();
+    forearm.position.copy(arm.position).negate();
+    arm.add(forearm);
+    tube(forearm, blue, [
       [0.263, 0.036, -0.345, 0.072],
       [0.4, -0.024, -0.241, 0.085],
       [0.487, -0.092, -0.177, 0.057],
@@ -201,7 +210,7 @@ export function frog() {
       if (back) {
         foot.position.sub(hind.position);
         hind.add(foot);
-      } else side.add(foot);
+      } else forearm.add(foot);
       const count = back ? 5 : 4;
       for (let j = 0; j < count; j++) {
         const angle = (j - (count - 1) / 2) * 0.44 + 0.26;
@@ -221,11 +230,21 @@ export function frog() {
   return {
     g,
     tail,
-    animate(t: number, speed: number) {
+    animate(t: number, speed: number, dt: number, land = false, jump = 0) {
       throat.scale.y = 0.117 + 0.014 * Math.sin(t * 5);
-      for (const leg of legs) {
-        leg.rotation.y = -speed * (0.55 + 0.54 * Math.sin(t * 8));
-        leg.rotation.x = speed * 0.25 * Math.cos(t * 8);
+      phase += dt * (land ? 15 : 9) * speed;
+      const air = Math.sin((Math.PI * jump) / 0.72);
+      for (const [i, leg] of legs.entries()) {
+        const cycle = phase + (land ? i * Math.PI : 0);
+        const kick = land
+          ? 0.47 * Math.cos(cycle)
+          : 0.58 + 0.52 * Math.sin(cycle);
+        leg.rotation.y = -kick * speed - air * 0.95;
+        leg.rotation.z =
+          speed * 0.24 * Math.max(0, Math.sin(cycle)) + air * 0.27;
+        arms[i].rotation.y = kick * speed * 0.7 + air * 0.53;
+        arms[i].rotation.z =
+          speed * 0.26 * Math.max(0, -Math.sin(cycle)) + air * 0.49;
       }
     },
   };

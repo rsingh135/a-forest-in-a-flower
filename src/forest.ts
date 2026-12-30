@@ -38,10 +38,13 @@ function insect(id: "bee" | "ant" | "spider") {
         [s * 0.14, 0.15, -0.38],
         [s * 0.19, 0.11, -0.48],
       );
-    for (let j = 0; j < (ant || bee ? 3 : 4); j++) {
+    for (let j = 0; j < (ant || bee ? 3 : 0); j++) {
       const z = (j - (ant || bee ? 1 : 1.5)) * 0.218;
+      const leg = new T.Group();
+      leg.name = "leg";
+      g.add(leg);
       branch(
-        g,
+        leg,
         chitin,
         0.014,
         [0, 0, -0.05],
@@ -71,6 +74,17 @@ function insect(id: "bee" | "ant" | "spider") {
     for (let j = 0; j < 4; j++)
       oval(g, 0xfcb515, 0, 0.147, 0.09 + j * 0.065, 0.102, 0.031, 0.019);
   return { g, wings };
+}
+function stride(g: T.Group, phase: number, effort: number) {
+  let n = 0;
+  for (const leg of g.children) {
+    if (leg.name !== "leg") continue;
+    const swing = phase + (n % 2) * Math.PI;
+    const side = n < 3 ? -1 : 1;
+    leg.rotation.y = side * Math.cos(swing) * 0.34 * effort;
+    leg.rotation.z = side * Math.max(0, Math.sin(swing)) * 0.26 * effort;
+    n++;
+  }
 }
 function canopy(scene: T.Scene, leafMap: T.Texture) {
   const bark = new T.MeshStandardMaterial({
@@ -220,7 +234,35 @@ function orchid(parent: T.Scene, site: Site) {
     ).rotation.y = a;
   }
   oval(g, 0xffb632, 0, 1.96, 0.16, 0.187, 0.197, 0.14);
-  oval(g, 0xffeced, 0, 1.75, 0.19, 0.28, 0.118, 0.26);
+  const geometry = new T.BufferGeometry();
+  const pos = new T.Float32BufferAttribute(new Float32Array(18 * 3), 3);
+  geometry.setAttribute("position", pos);
+  const plume = new T.Points(
+    geometry,
+    new T.PointsMaterial({
+      color: 0xffda70,
+      size: 0.046,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  g.add(plume);
+  return (t: number, taken: boolean) => {
+    plume.visible = !taken;
+    if (taken) return;
+    for (let i = 0; i < pos.count; i++) {
+      const u = (i / pos.count + t * 0.46) % 1;
+      pos.setXYZ(
+        i,
+        Math.sin(i * 7 + t * 2) * (0.05 + u * 0.23),
+        2 + u * 0.86,
+        0.33 + u * 0.18 * Math.cos(t + i),
+      );
+    }
+    pos.needsUpdate = true;
+  };
 }
 function silk(scene: T.Scene) {
   const net = new T.Group();
@@ -264,7 +306,85 @@ function silk(scene: T.Scene) {
       [x + s * 0.22, 4.6, -6],
     );
   }
-  return { net, fly };
+  return { net, fly, spiral };
+}
+function webFeet(net: T.Group, spiral: T.Vector3[]) {
+  const material = new T.MeshStandardMaterial({ color: 0x321d0e });
+  const shaft = new T.CylinderGeometry(0.012, 0.02, 1, 6);
+  const up = new T.Vector3(0, 1, 0);
+  function segment() {
+    const mesh = new T.Mesh(shaft, material);
+    net.add(mesh);
+    const delta = new T.Vector3();
+    return (a: T.Vector3, b: T.Vector3) => {
+      mesh.position.lerpVectors(a, b, 0.5);
+      delta.subVectors(b, a);
+      mesh.scale.y = delta.length();
+      mesh.quaternion.setFromUnitVectors(up, delta.normalize());
+    };
+  }
+  const feet = Array.from({ length: 8 }, (_, i) => {
+    const outer = segment(),
+      inner = segment();
+    const start = new T.Vector3(),
+      tip = new T.Vector3(),
+      end = new T.Vector3();
+    const hip = new T.Vector3(),
+      knee = new T.Vector3(),
+      aim = new T.Vector3();
+    const side = i < 4 ? -1 : 1,
+      index = i % 4;
+    let step = 1,
+      initialized = false;
+    return (center: T.Vector3, heading: number, dt: number, group: number) => {
+      const angle = heading + side * (0.67 + index * 0.6);
+      const dx = Math.sin(angle),
+        dy = Math.cos(angle);
+      hip.set(center.x + dx * 0.07, center.y + dy * 0.07, 0.15);
+      aim.set(center.x + dx * 0.51, center.y + dy * 0.51, 0);
+      if (
+        !initialized ||
+        (step === 1 && tip.distanceTo(aim) > 0.115 && group === i % 2)
+      ) {
+        let best = Infinity;
+        for (let j = 1; j < spiral.length; j++) {
+          const a = spiral[j - 1],
+            b = spiral[j],
+            x = b.x - a.x,
+            y = b.y - a.y;
+          const f = T.MathUtils.clamp(
+            ((aim.x - a.x) * x + (aim.y - a.y) * y) / (x * x + y * y),
+            0,
+            1,
+          );
+          const d = (a.x + x * f - aim.x) ** 2 + (a.y + y * f - aim.y) ** 2;
+          if (d < best) {
+            best = d;
+            end.lerpVectors(a, b, f);
+          }
+        }
+        if (!initialized) {
+          tip.copy(end);
+          initialized = true;
+        } else {
+          start.copy(tip);
+          step = 0;
+        }
+      }
+      step = Math.min(1, step + dt * 14);
+      if (step < 1) {
+        tip.lerpVectors(start, end, step);
+        tip.z = 0.08 * Math.sin(Math.PI * step);
+      } else tip.copy(end);
+      knee.lerpVectors(hip, tip, 0.49);
+      knee.z = 0.285;
+      inner(hip, knee);
+      outer(knee, tip);
+    };
+  });
+  return (center: T.Vector3, yaw: number, t: number, dt: number) => {
+    for (const foot of feet) foot(center, yaw, dt, Math.floor(t * 11) % 2);
+  };
 }
 export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
   const scene = new T.Scene();
@@ -331,8 +451,9 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     ),
   );
   const viewDepth = canopy(scene, leaf);
-  flowers.forEach((f) => orchid(scene, f));
-  const { net, fly } = silk(scene);
+  const scents = flowers.map((f) => orchid(scene, f));
+  const { net, fly, spiral } = silk(scene);
+  const stepOnSilk = webFeet(net, spiral);
   const { g: mother, animate } = frog(),
     ant = insect("ant"),
     bee = insect("bee"),
@@ -341,6 +462,7 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
   const fragment = oval(ant.g, 0x92c629, 0, 0.365, -0.31, 0.028, 0.36, 0.26);
   fragment.rotation.z = 0.39;
   for (const g of Object.values(actors)) scene.add(g);
+  net.add(spider.g);
   for (let j = 0; j < 6; j++) {
     const a = j * 1.047;
     oval(
@@ -374,7 +496,7 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     0.026,
     0.33,
   );
-  const workers = Array.from({ length: 10 }, () => {
+  const workers = pool.workers.map(() => {
     const group = ant.g.clone();
     group.scale.setScalar(0.62);
     scene.add(group);
@@ -405,6 +527,7 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     a: number,
     tilt: number,
     zoom: number,
+    dt: number,
   ) => {
     const t = pool.time,
       p = pool.self,
@@ -416,22 +539,31 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
       g.rotation.y = -b.yaw;
     }
     mother.visible = pool.away;
-    animate(t, pool.jump ? 1 : 0);
+    const speed = Math.min(
+      1,
+      Math.hypot(pool.velocity.x, pool.velocity.z) / 2.6,
+    );
+    animate(t, id === "frog" ? speed : 0, dt, true, pool.jump);
+    stride(ant.g, t * 19, id === "ant" ? speed : 0);
+    stride(bee.g, t * 9, id === "bee" ? 0.42 : 0.11);
+    scents.forEach((update, i) => update(t, pool.scents.has(i)));
     bee.g.position.y += 0.06 * Math.sin(t * 5);
     bee.wings.forEach(
       (w, i) => (w.rotation.z = (i ? 1 : -1) * Math.sin(62 * t) * 0.72),
     );
-    spider.g.rotation.set(-Math.PI / 2, 0, 0);
-    net.rotation.z = pool.pulse * 0.018 * Math.sin(52 * t);
+    const b = pool.bodies.spider;
+    spider.g.position.sub(net.position);
+    spider.g.rotation.set(Math.PI / 2, 0, -b.yaw, "ZXY");
+    stepOnSilk(spider.g.position, b.yaw, t, dt);
+    net.rotation.z = pool.pulse * 0.008 * Math.sin(52 * t);
     fly.position.y = 0.65 + Math.sin(48 * t) * 0.029;
     fly.visible = pool.nextFly <= t;
     fragment.visible = pool.carried;
     pollen.rotation.y = t * 0.026;
     workers.forEach((g, i) => {
-      const f = (t * 0.056 + i / workers.length) % 1;
-      const x = leaves.x + 10 * f,
-        z = 3 - f + 0.21 * Math.sin(f * 9);
-      g.position.set(x, ground(x, z) + 0.1, z);
+      const { x, y, z } = pool.workers[i];
+      g.position.set(x, y, z);
+      stride(g, t * 14 + i, 1);
       g.rotation.y = -1.45;
     });
     const d = (id === "frog" ? 3.65 : id === "bee" ? 3.1 : 2.1) * zoom;
