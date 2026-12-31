@@ -108,7 +108,7 @@ function beds(scene: T.Scene) {
         return [0x709c25, 0xa6bd2e, 0x3a7720][i % 3];
       });
     } else if (index === 1) {
-      cluster(bed, 820, new T.DodecahedronGeometry(1), (o, i) => {
+      cluster(bed, 1400, new T.IcosahedronGeometry(1, 1), (o, i) => {
         const r = Math.sqrt(Math.random()),
           h = (1 - r * r) * 1.1;
         const a = i * 2.4;
@@ -117,7 +117,7 @@ function beds(scene: T.Scene) {
           0.15 + h * (0.65 + 0.46 * Math.random()),
           r * Math.sin(a),
         );
-        o.scale.setScalar(0.036 + Math.random() * 0.098);
+        o.scale.setScalar(0.032 + Math.random() * 0.082);
         o.rotation.set(i, 0, i);
         return [0xf1dcaa, 0xaa805b, 0xfff0c6, 0xcfbb90][i % 4];
       });

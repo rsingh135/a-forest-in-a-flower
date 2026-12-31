@@ -89,7 +89,11 @@ el("travel").onclick = travel;
 function act() {
   if (pool.forest) {
     const before = pool.below;
+    const stage = pool.stage,
+      carried = pool.carried;
     const note = pool.forestAction();
+    if (stage !== pool.stage || carried !== pool.carried)
+      audio.workers(0, 0, true);
     if (before !== pool.below) {
       orbit = pool.self.yaw;
       pitch = 0;
@@ -337,6 +341,7 @@ function frame(now: number) {
           ((Math.round((dir * 4) / Math.PI) % 8) + 8) % 8
         ];
         const distance = gap(pool.self, target);
+        if (pool.below && pool.stage < 3) audio.workers(dir, distance);
         const altitude = pool.self.y - ground(target.x, target.z) - 2;
         const near = id === "bee" && pool.scents.size < 3 && distance < 2;
         el("lead").textContent = pool.below

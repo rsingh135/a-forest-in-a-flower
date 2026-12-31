@@ -2,12 +2,15 @@ export class AudioGuide {
   enabled = true;
   context?: AudioContext;
   filter?: BiquadFilterNode;
+  private rustle?: AudioBuffer;
+  private nextCue = 0;
   start() {
     const ctx = (this.context = new AudioContext());
     const data = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const channel = data.getChannelData(0);
     for (let i = 0; i < channel.length; i++)
       channel[i] = (Math.random() - 0.5) * 0.14;
+    this.rustle = data;
     const noise = ctx.createBufferSource();
     noise.buffer = data;
     noise.loop = true;
@@ -23,6 +26,31 @@ export class AudioGuide {
         this.context.currentTime,
         0.4,
       );
+  }
+  workers(direction: number, distance: number, handling = false) {
+    const ctx = this.context;
+    if (!ctx || !this.enabled || !this.rustle) return;
+    const now = ctx.currentTime;
+    if (!handling && now < this.nextCue) return;
+    this.nextCue = now + 0.9 + Math.random() * 0.85;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = handling ? 0 : Math.sin(direction) * 0.92;
+    pan.connect(ctx.destination);
+    const volume = handling ? 0.9 : 0.56 / (1 + 0.18 * distance * distance);
+    for (let i = 0; i < (handling ? 5 : 3); i++) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.rustle;
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = (handling ? 2400 : 1400) + Math.random() * 1400;
+      const gain = ctx.createGain();
+      const start = now + i * 0.074 + Math.random() * 0.038;
+      gain.gain.setValueAtTime(0.00001, start);
+      gain.gain.linearRampToValueAtTime(volume, start + 0.009);
+      gain.gain.exponentialRampToValueAtTime(0.00001, start + 0.091);
+      source.connect(band).connect(gain).connect(pan);
+      source.start(start, Math.random() * 3, 0.1);
+    }
   }
   drop() {
     const ctx = this.context;
