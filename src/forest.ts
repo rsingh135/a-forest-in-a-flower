@@ -1,4 +1,5 @@
 import * as T from "three";
+import { garden } from "./garden";
 import { oval } from "./life";
 import { frog } from "./amphibians";
 import { Pool, ground, leaves, nest, web, flowers, type Site } from "./pool";
@@ -495,26 +496,45 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
       0.88,
     ).rotation.y = a;
   }
-  oval(
-    scene,
-    0x4a2616,
-    nest.x,
-    ground(nest.x, nest.z),
-    nest.z,
-    0.95,
-    0.32,
-    0.85,
-  );
-  oval(
-    scene,
-    0x100804,
-    nest.x,
-    ground(nest.x, nest.z) + 0.307,
-    nest.z,
-    0.32,
-    0.026,
-    0.33,
-  );
+  const arch = new T.Group();
+  arch.position.set(nest.x, ground(nest.x, nest.z), nest.z);
+  arch.rotation.y = -Math.PI / 2 + 0.32;
+  arch.scale.setScalar(0.82);
+  scene.add(arch);
+  const bark = new T.MeshStandardMaterial({
+    color: 0x633318,
+    bumpMap: map,
+    bumpScale: 0.24,
+  });
+  for (let i = 0; i < 4; i++) {
+    const z = 0.08 * i;
+    branch(
+      arch,
+      bark,
+      0.135 + i * 0.02,
+      [-1.45, -0.25, z],
+      [-0.87, 1.15, z],
+      [0.04, 1.64 - i * 0.09, z],
+      [0.84, 1.27, z],
+      [1.32, -0.22, z],
+    );
+  }
+  oval(arch, 0x31180b, 0, 0.18, -0.35, 1.16, 1.29, 0.86);
+  oval(arch, 0x0c0805, 0, 0.32, 0.4, 0.64, 0.73, 0.16);
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 27) * Math.PI;
+    oval(
+      arch,
+      i % 2 ? 0x77472a : 0x492515,
+      0.81 * Math.cos(a),
+      0.21 + 0.93 * Math.sin(a),
+      0.5,
+      0.19,
+      0.17,
+      0.14,
+    );
+  }
+  let chamber: ReturnType<typeof garden> | undefined;
   const workers = pool.workers.map(() => {
     const group = ant.g.clone();
     group.scale.setScalar(0.62);
@@ -548,6 +568,12 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     zoom: number,
     dt: number,
   ) => {
+    if (pool.below) {
+      chamber ??= garden(pool, map, insect("ant").g, stride);
+      chamber(renderer, camera, a, tilt, zoom);
+      return;
+    }
+    ant.g.visible = !pool.underground;
     const t = pool.time,
       p = pool.self,
       id = pool.active;
@@ -614,6 +640,18 @@ export function rainforest(pool: Pool, sky: T.Texture, leaf: T.Texture) {
     }
     viewDepth.value =
       camera.position.distanceTo(new T.Vector3(p.x, p.y, p.z)) - 0.15;
+    const sightline = new T.Line3(
+      camera.position,
+      new T.Vector3(p.x, p.y, p.z),
+    );
+    const nearest = sightline.closestPointToPoint(
+      arch.position,
+      true,
+      new T.Vector3(),
+    );
+    arch.visible =
+      nearest.distanceTo(arch.position) > 1.35 ||
+      nearest.distanceTo(sightline.end) < 0.14;
     renderer.shadowMap.enabled = true;
     renderer.render(scene, camera);
     renderer.shadowMap.enabled = false;

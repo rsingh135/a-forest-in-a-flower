@@ -63,12 +63,14 @@ function enter(id: Id) {
   guide.close();
   if (fresh) speak(animals[id].fact);
   else el("caption").textContent = "";
-  audio.setAir(pool.forest || (id === "frog" && pool.outside));
+  audio.setAir(!pool.below && (pool.forest || (id === "frog" && pool.outside)));
   save();
 }
 function travel() {
   if (!pool.forest && !(pool.active === "frog" && pool.outside)) return;
+  const leaving = pool.below;
   pool.travel();
+  audio.setAir(true);
   save();
   el("reveal").hidden = true;
   keys.clear();
@@ -76,15 +78,26 @@ function travel() {
   zoom = 1;
   orbit = pool.self.yaw;
   speak(
-    pool.forest
-      ? "At the foot of the tree, leafcutters carry fresh leaves home. Approach one to follow its trail."
-      : "Back at the nursery. Press Space to slip into the pool.",
+    leaving
+      ? "Back at the root arch. Follow the trail to the clearing."
+      : pool.forest
+        ? "At the foot of the tree, leafcutters carry fresh leaves home. Approach one to follow its trail."
+        : "Back at the nursery. Press Space to slip into the pool.",
   );
 }
 el("travel").onclick = travel;
 function act() {
   if (pool.forest) {
+    const before = pool.below;
     const note = pool.forestAction();
+    if (before !== pool.below) {
+      orbit = pool.self.yaw;
+      pitch = 0;
+      zoom = 1;
+      keys.clear();
+      audio.setAir(!pool.below);
+      canvas.animate([{ opacity: 0.08 }, { opacity: 1 }], { duration: 540 });
+    }
     if (note) speak(note);
     save();
     return;
@@ -194,7 +207,9 @@ el("resume").onclick = () => {
   el("opening").hidden = true;
   orbit = pool.self.yaw;
   audio.start();
-  audio.setAir(pool.forest || (pool.active === "frog" && pool.outside));
+  audio.setAir(
+    !pool.below && (pool.forest || (pool.active === "frog" && pool.outside)),
+  );
 };
 el("start").onclick = () => {
   if (
@@ -279,7 +294,8 @@ function frame(now: number) {
           axis("ArrowUp", "ArrowDown") * pace,
           orbit,
         );
-      if (Math.floor(seconds / 2) !== Math.floor(pool.time / 2)) audio.drop();
+      if (!pool.forest && Math.floor(seconds / 2) !== Math.floor(pool.time / 2))
+        audio.drop();
       if (Math.floor(seconds / 5) !== Math.floor(pool.time / 5)) save();
       if (pool.active !== before) {
         orbit = pool.self.yaw;
@@ -305,12 +321,14 @@ function frame(now: number) {
             : "Rise toward a larva at the surface",
       };
       el("day").textContent =
-        `Day ${pool.day}  /  ${pool.time % 240 < 120 ? "Morning" : "Afternoon"}`;
+        `Day ${pool.day}  /  ${pool.below ? "Fungus garden" : pool.forest ? "Forest floor" : pool.time % 240 < 120 ? "Morning" : "Afternoon"}`;
       el("name").textContent = animals[id].name;
       el("travel").hidden = !(pool.forest || (id === "frog" && pool.outside));
-      el("travel").textContent = pool.forest
-        ? "F · Back to nursery"
-        : "F · Explore rainforest";
+      el("travel").textContent = pool.below
+        ? "F · Leave nest"
+        : pool.forest
+          ? "F · Back to nursery"
+          : "F · Explore rainforest";
       if (pool.forest) {
         const [goal, target] = pool.lead;
         const dir =
@@ -321,22 +339,30 @@ function frame(now: number) {
         const distance = gap(pool.self, target);
         const altitude = pool.self.y - ground(target.x, target.z) - 2;
         const near = id === "bee" && pool.scents.size < 3 && distance < 2;
-        el("lead").textContent = near
-          ? Math.abs(altitude) >= 1.6
-            ? altitude > 0
-              ? "↓ Descend to the petals"
-              : "↑ Rise to the petals"
-            : "Space · Gather this orchid’s scent"
-          : id === "spider"
-            ? pool.nextFly > pool.time
-              ? "Fly caught · Wait for another vibration"
-              : "WASD · Climb toward the fly, then press Space"
-            : goal +
-              (target === pool.self
-                ? ""
-                : distance < 1.5
-                  ? " · Here"
-                  : "  " + arrow);
+        el("lead").textContent = pool.below
+          ? pool.stage === 3
+            ? goal
+            : distance <= 1.95
+              ? "Space · " + pool.antAction
+              : goal + "  " + arrow
+          : pool.entrance
+            ? "Space · Follow the leaf underground"
+            : near
+              ? Math.abs(altitude) >= 1.6
+                ? altitude > 0
+                  ? "↓ Descend to the petals"
+                  : "↑ Rise to the petals"
+                : "Space · Gather this orchid’s scent"
+              : id === "spider"
+                ? pool.nextFly > pool.time
+                  ? "Fly caught · Wait for another vibration"
+                  : "WASD · Climb toward the fly, then press Space"
+                : goal +
+                  (target === pool.self
+                    ? ""
+                    : distance < 1.5
+                      ? " · Here"
+                      : "  " + arrow);
       } else
         el("lead").textContent =
           id === "frog" && pool.outside
@@ -349,8 +375,8 @@ function frame(now: number) {
       const action = pool.forest
         ? id === "frog"
           ? "Hop"
-          : id === "ant" && pool.carried
-            ? "Deliver leaf"
+          : id === "ant"
+            ? pool.antAction
             : animals[id].action
         : id === "frog" && pool.outside
           ? "Return to water"
