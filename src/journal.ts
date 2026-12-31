@@ -20,6 +20,10 @@ export function snapshot(pool: Pool, photos: Photos) {
     nextFly,
   } = pool;
   return JSON.stringify({
+    gardener: pool.gardener,
+    underground: pool.underground,
+    tended: pool.tended,
+    stage: pool.stage,
     active,
     bodies,
     time,
@@ -57,6 +61,12 @@ export function restore(text: string) {
     throw new Error("Invalid expedition");
   const pool = new Pool();
   pool.bodies = saved.bodies;
+  if (valid(saved.gardener)) {
+    pool.gardener = saved.gardener;
+    pool.underground = saved.underground === true;
+    pool.tended = saved.tended;
+    pool.stage = saved.stage;
+  }
   pool.larvae = saved.larvae;
   pool.bodies.larva =
     pool.larvae[saved.selected] ?? pool.larvae[0] ?? pool.bodies.larva;
@@ -110,7 +120,7 @@ export function observation(pool: Pool, id: Id) {
       ? "Predation observed"
       : "Evade the nymph or follow a capture",
     hunter: `${pool.caught} larvae caught`,
-    ant: `${pool.deliveries} leaf deliveries`,
+    ant: `${pool.deliveries} leaf deliveries · ${pool.tended} broods fed`,
     bee: `${pool.scents.size} of 3 scents collected`,
     spider: `${pool.flies} flies caught`,
   }[id];

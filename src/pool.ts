@@ -67,6 +67,27 @@ const size: Record<Id, [number, number]> = {
   spider: [0.48, 0.46],
 };
 export const webHeight = ground(web.x, web.z) + 2;
+export const chambers = [
+  {
+    x: -3.3,
+    z: 0.45,
+    label: "Shred the leaf",
+    clue: "Find the pile of green cuttings",
+  },
+  {
+    x: 0,
+    z: -3.4,
+    label: "Plant the pulp",
+    clue: "Bring the pulp to the pale fungus garden",
+  },
+  {
+    x: 3.3,
+    z: 0.45,
+    label: "Feed the brood",
+    clue: "Carry fungus to the nursery under the roots",
+  },
+] as const;
+export const hatch = { x: 0, z: 4.25 };
 export function distance(a: Body, b: Body) {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
@@ -114,6 +135,7 @@ export class Pool {
       }
     };
     for (const other of ids) {
+      if (other === "ant" && this.underground) continue;
       if (this.inForest(other) !== this.forest) continue;
       if (other === "larva") {
         for (const l of this.larvae) separate(l, other);
@@ -159,6 +181,43 @@ export class Pool {
   jump = 0;
   carried = false;
   deliveries = 0;
+  tended = 0;
+  stage = 0;
+  underground = false;
+  gardener = at(0, 0.14, 3.9);
+  get below() {
+    return this.active === "ant" && this.underground;
+  }
+  get entrance() {
+    return (
+      this.active === "ant" &&
+      !this.below &&
+      !this.carried &&
+      this.deliveries > this.tended &&
+      gap(this.self, nest) < 1.65
+    );
+  }
+  get antAction() {
+    if (this.below) return chambers[this.stage]?.label ?? "Leave garden";
+    return this.entrance
+      ? "Enter nest"
+      : this.carried
+        ? "Deliver leaf"
+        : "Cut a leaf";
+  }
+  surface() {
+    this.underground = false;
+    this.stop();
+    Object.assign(
+      this.bodies.ant,
+      at(
+        nest.x - 1.1,
+        ground(nest.x - 1.1, nest.z) + 0.14,
+        nest.z,
+        -Math.PI / 2,
+      ),
+    );
+  }
   scents = new Set<number>();
   flies = 0;
   nextFly = 0;
@@ -170,6 +229,10 @@ export class Pool {
     return this.inForest(this.active);
   }
   travel() {
+    if (this.below) {
+      this.surface();
+      return;
+    }
     if (this.forest) {
       this.switchTo("frog");
       Object.assign(this.self, at(0, 1.2, -4, Math.PI));
@@ -182,6 +245,14 @@ export class Pool {
     this.jump = 0;
   }
   get lead(): [string, Site] {
+    if (this.below) {
+      const station = chambers[this.stage];
+      return station
+        ? [station.clue, station]
+        : ["Garden tended · F to return to daylight", hatch];
+    }
+    if (this.active === "ant" && !this.carried && this.deliveries > this.tended)
+      return ["Where do the leaves go? Follow the trail into the nest", nest];
     if (this.active === "ant" && (this.carried || !this.deliveries))
       return this.carried
         ? ["Carry the leaf to the nest", nest]
@@ -219,6 +290,28 @@ export class Pool {
       return "";
     }
     if (this.active === "ant") {
+      if (this.below) {
+        const station = chambers[this.stage];
+        if (!station) {
+          this.surface();
+          return "Back on the trail. Look for the orchids beyond the nest.";
+        }
+        if (gap(p, station) > 1.95) return station.clue + ".";
+        this.stage++;
+        if (this.stage === 1)
+          return "Smaller workers chew the leaves into pulp. Take a piece to the cream-colored garden.";
+        if (this.stage === 2)
+          return "The fungus grows on fresh pulp. Take some of the older growth to the larvae.";
+        this.tended++;
+        return "The larvae eat the fungus. The leaf you carried was food for their food.";
+      }
+      if (this.entrance) {
+        this.underground = true;
+        if (this.stage === 3) this.stage = 0;
+        this.stop();
+        Object.assign(this.gardener, at(0, 0.14, 3.9));
+        return "Below the trail, smaller workers take over. What happens to the leaf now?";
+      }
       if (gap(p, this.carried ? nest : leaves) > 1.6)
         return (
           "Move closer to the " + (this.carried ? "nest." : "fallen leaf.")
@@ -227,7 +320,7 @@ export class Pool {
       if (this.carried)
         return "The fragment is almost as big as you. Carry it to the nest.";
       this.deliveries++;
-      return "Leaf delivered. The colony uses it to grow fungus.";
+      return "The leaf disappears below ground. Press Space to follow it.";
     }
     if (this.active === "bee") {
       const i = flowers.findIndex(
@@ -289,6 +382,7 @@ export class Pool {
     );
   }
   range(id: Id) {
+    if (this.below || (id === "ant" && this.underground)) return Infinity;
     if (this.inForest(id) !== this.forest) return Infinity;
     if (id === "larva")
       return this.larvae.length ? distance(this.self, this.target) : Infinity;
@@ -308,7 +402,7 @@ export class Pool {
     return Math.floor(this.time / 240) + 1;
   }
   get self() {
-    return this.bodies[this.active];
+    return this.below ? this.gardener : this.bodies[this.active];
   }
   get nearest() {
     if (
@@ -432,6 +526,19 @@ export class Pool {
     p.x += v.x * dt;
     if (this.active !== "spider") p.z += v.z * dt;
     if (this.forest) {
+      if (this.below) {
+        const r = Math.max(1, Math.hypot(p.x, p.z) / 4.95);
+        p.x /= r;
+        p.z /= r;
+        for (const s of chambers) {
+          const d = gap(p, s);
+          if (d < 1.19) {
+            p.x = s.x + (d ? ((p.x - s.x) * 1.19) / d : 1.19);
+            p.z = s.z + (d ? ((p.z - s.z) * 1.19) / d : 0);
+          }
+        }
+        return;
+      }
       p.x = Math.max(-13, Math.min(13, p.x));
       p.z = Math.max(-13, Math.min(13, p.z));
       const floor = ground(p.x, p.z);
@@ -446,6 +553,12 @@ export class Pool {
             ? 0.35 + Math.sin((Math.PI * this.jump) / 0.72) * 1.7
             : 0.14);
       this.contacts(p, this.active);
+      const radius = p === frog ? 1.85 : 1.38;
+      const d = gap(p, nest);
+      if (d < radius && p.y < ground(nest.x, nest.z) + 1.7) {
+        p.x = nest.x + (d ? (radius * (p.x - nest.x)) / d : -radius);
+        p.z = nest.z + (d ? (radius * (p.z - nest.z)) / d : 0);
+      }
       if (this.active === "spider") {
         const bound = Math.max(
           1,
